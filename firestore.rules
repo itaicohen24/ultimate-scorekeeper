@@ -9,7 +9,22 @@ service cloud.firestore {
     match /admins/{uid} {
       allow get: if (request.auth != null && request.auth.uid == uid) || owner();
       allow list: if owner();
-      allow write: if owner() && uid != request.auth.uid;
+      allow create, update: if owner() && uid != request.auth.uid && request.resource.data.role in ['owner', 'admin'];
+      allow delete: if owner() && uid != request.auth.uid;
+    }
+
+    // Someone who is logged in can ask to become an admin, under their own
+    // Google email. Only they and the owners can see the request.
+    match /requests/{uid} {
+      allow get: if (request.auth != null && request.auth.uid == uid) || owner();
+      allow list: if owner();
+      allow create: if request.auth != null && request.auth.uid == uid && !admin()
+                    && request.resource.data.keys().hasOnly(['name', 'email', 'at'])
+                    && request.resource.data.name is string && request.resource.data.name.size() <= 100
+                    && request.auth.token.email_verified == true
+                    && request.resource.data.email == request.auth.token.email
+                    && request.resource.data.at == request.time;
+      allow delete: if (request.auth != null && request.auth.uid == uid) || owner();
     }
 
     // Anyone can open a league day. Only admins can change one.
@@ -31,7 +46,7 @@ service cloud.firestore {
 
     // Which Google Sheets files the league uses. Holds file IDs, never passwords or tokens.
     match /settings/{id} {
-      allow read, write: if admin();
+      allow read, write: if owner();
     }
 
     // Anyone can keep score, but only for games that are on a league day,

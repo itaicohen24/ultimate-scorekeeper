@@ -3,7 +3,7 @@ require('./lib.cjs')(async({phone,ok,FS,shots})=>{
 const[a,z,adm]=await Promise.all([phone('A'),phone('B'),phone('Admin')]);
 await a.c('days');ok('empty state',await a.has('No league days yet'));
 ok('visitor cannot add a day',await a.raw('leagueDays','x',{date:'2026-01-01'})==='permission-denied');
-const uid=await adm.login('owner');ok('non-admin sees ID',await adm.has(uid));
+const uid=await adm.login('owner');ok('non-admin can ask for access',await adm.has('This account is not a league admin'));
 ok('cannot make self admin',await adm.raw('admins',uid,{role:'owner'})==='permission-denied');
 await adm.c('days');ok('non-admin has no editor',!await adm.$('[data-a=admin]'));
 await fetch(`${FS}/admins?documentId=${uid}`,{method:'POST',headers:{Authorization:'Bearer owner','content-type':'application/json'},body:JSON.stringify({fields:{role:{stringValue:'owner'}}})});
