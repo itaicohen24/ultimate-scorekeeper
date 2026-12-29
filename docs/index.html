@@ -3,8 +3,8 @@
 <title>Ultimate scorekeeper</title>
 <meta name="description" content="Score keeper for ultimate frisbee league days and custom games.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#1f35e0"><meta name="apple-mobile-web-app-title" content="Scorekeeper">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/192.png"><link rel="apple-touch-icon" href="icons/180.png">
+<meta name="theme-color" content="#23803a"><meta name="apple-mobile-web-app-title" content="Scorekeeper">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/board-192.png"><link rel="apple-touch-icon" href="icons/board-180.png">
 <style>
 @font-face{font-family:Barlow;font-weight:500;font-display:swap;src:url(fonts/barlow-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:Barlow;font-weight:600;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format('woff2')}
@@ -25,14 +25,14 @@ h1,h2,h3,p{margin:0}h1{font:800 40px/1.05 var(--num)}h2{font:800 27px/1.1 var(--
 .page{max-width:620px;margin:auto;padding:12px 16px 40px;display:grid;gap:18px}
 .back{justify-self:start}
 .go{background:var(--cone);color:#10132b;font-size:21px;min-height:64px}
-.home{min-height:100%;background:#1f35e0;color:#fff}
-.home svg{display:block;width:100%;height:min(40vh,330px)}
+.home{min-height:100%;background:#23803a;color:#fff;overflow:clip}
+.home svg{display:block;overflow:visible;width:100%;height:min(40vh,330px)}
 .home .page{padding-top:16px}.home h1{font-size:52px}
 .big{display:grid;text-align:left;min-height:88px;padding:14px 20px;align-content:center;font-size:23px;line-height:1.2;color:#10132b;background:#fff}
 .big span{font-size:16px;font-weight:500}.big.go{background:var(--cone)}
 .row{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;padding:14px 16px}
 .row b{display:block}.row em{font:800 25px/1 var(--num)}.row i{font-style:normal;font-weight:500;color:var(--mute);font-size:15px}
-.quiet{background:#1628b0;color:#fff;justify-self:start}.home .row{background:#1628b0}.home .row i{color:#dfe3ff}
+.quiet{background:#17652b;color:#fff;justify-self:start}.home .row{background:#17652b}.home .row i{color:#dcefe0}
 .list{display:grid;gap:8px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .pick[aria-pressed=true]{background:var(--blue);color:#fff}
@@ -217,10 +217,20 @@ const isAdmin=()=>role==='owner'||role==='admin';
 const row=(g,a)=>{const s=g.ev&&replay(g);return btn(a,`<span><b>${nm(g.teams[0].name)} v ${nm(g.teams[1].name)}</b><i>${esc(g.sub||g.label)}</i></span>${s?`<span style="text-align:right"><em>${s.s.join(' – ')}</em><i style="display:block">${s.phase==='over'?'Final':'In progress'}</i></span>`:'<i>Not started</i>'}`,'row')};
 const V={
 home(){const gs=Object.values(S.games).sort((a,b)=>b.start-a.start);return`<main class="home">
-<svg viewBox="0 0 620 330" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="620" height="330" fill="#1f35e0"/><circle cx="500" cy="80" r="120" fill="#3148f5"/><path d="M0 268Q310 232 620 268V330H0Z" fill="#1628b0"/><path d="M60 330 190 254M560 330 430 254" stroke="#fff" stroke-width="5" opacity=".8"/>
-<path d="M20 210Q110 200 190 158" stroke="#8d9bff" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M60 244Q140 230 210 192" stroke="#8d9bff" stroke-width="5" fill="none" stroke-linecap="round"/>
-<g transform="translate(335 135) rotate(-14)"><path d="M-138 0C-138 46-90 62 0 62S138 46 138 0Z" fill="#b9c3ff"/><ellipse rx="138" ry="46" fill="#fff"/><ellipse rx="98" ry="30" fill="none" stroke="#dfe4ff" stroke-width="5"/><ellipse rx="54" ry="16" fill="#ff6a21"/><path d="M-116-14Q-60-40 20-39" stroke="#dfe4ff" stroke-width="4" fill="none" stroke-linecap="round"/></g>
-<ellipse cx="502" cy="309" rx="58" ry="8" fill="#0f1c86"/><path d="M462 306 494 214Q502 206 510 214L542 306Z" fill="#ff6a21"/><path d="M510 214 542 306H514L502 209Z" fill="#d94d0b"/><path d="M481 252H523L531 276H473Z" fill="#fff"/></svg>
+<svg viewBox="105 0 410 330" preserveAspectRatio="xMidYMax" aria-hidden="true"><rect x="-3000" y="-600" width="6620" height="930" fill="#3d9e53"/><path d="M-3000 206H0Q310 190 620 206H3620V330H-3000Z" fill="#23803a"/>
+<path d="M196 200 78 330M424 200 542 330M-3000 308H3620" stroke="#fff" stroke-width="5" fill="none" opacity=".9"/>
+<path d="M108 78Q168 74 226 52M122 52Q176 50 214 34" stroke="#c9ecd0" stroke-width="6" fill="none" stroke-linecap="round"/><g transform="translate(55 24) scale(.86)"><path d="M102 288L191.6 310.0L491.6 283.0L522 264L460 232Z" fill="#0d3a19" opacity=".38"/>
+<path d="M160 152L102 284L112 286L186 278Z" fill="#343842"/><path d="M162 150L98 286L110 287L170 158Z" fill="#0f1116"/>
+<g transform="matrix(1 -.09 .2 1 160 152)"><rect x="-7" width="300" height="158" rx="3" fill="#0f1116"/><rect width="300" height="158" rx="3" fill="#23262e"/><path d="M16 142H284" stroke="#fff" stroke-width="5" opacity=".75"/>
+<g><path d="M34 14C32-34 56-34 54-6" stroke="#d5d9e0" stroke-width="4" fill="none" stroke-linecap="round" opacity=".55" transform="translate(-7 1)"/>
+<rect x="8" y="9" width="62" height="118" rx="8" fill="#8d93a3"/><rect x="10" y="6" width="62" height="118" rx="8" fill="#fff" opacity=".75"/><rect x="12" y="3" width="62" height="118" rx="8" fill="#1f45d8"/>
+<text x="43" y="105" font-size="104" fill="#fff" font-family="'Big Shoulders Display'" font-weight="800" text-anchor="middle">1</text><circle cx="43" cy="14" r="4.5" fill="#10132b" opacity=".6"/><path d="M43 14C58 4 54-25 39-25C28-25 25-12 26 0" stroke="#d5d9e0" stroke-width="4.5" fill="none" stroke-linecap="round"/></g><g><path d="M101 14C99-34 123-34 121-6" stroke="#d5d9e0" stroke-width="4" fill="none" stroke-linecap="round" opacity=".55" transform="translate(-7 1)"/>
+<rect x="75" y="9" width="62" height="118" rx="8" fill="#8d93a3"/><rect x="77" y="6" width="62" height="118" rx="8" fill="#fff" opacity=".75"/><rect x="79" y="3" width="62" height="118" rx="8" fill="#1f45d8"/>
+<text x="110" y="105" font-size="104" fill="#fff" font-family="'Big Shoulders Display'" font-weight="800" text-anchor="middle">5</text><circle cx="110" cy="14" r="4.5" fill="#10132b" opacity=".6"/><path d="M110 14C125 4 121-25 106-25C95-25 92-12 93 0" stroke="#d5d9e0" stroke-width="4.5" fill="none" stroke-linecap="round"/></g><g><path d="M181 14C179-34 203-34 201-6" stroke="#d5d9e0" stroke-width="4" fill="none" stroke-linecap="round" opacity=".55" transform="translate(-7 1)"/>
+<rect x="155" y="9" width="62" height="118" rx="8" fill="#8d93a3"/><rect x="157" y="6" width="62" height="118" rx="8" fill="#fff" opacity=".75"/><rect x="159" y="3" width="62" height="118" rx="8" fill="#e0262e"/>
+<text x="190" y="105" font-size="104" fill="#fff" font-family="'Big Shoulders Display'" font-weight="800" text-anchor="middle">1</text><circle cx="190" cy="14" r="4.5" fill="#10132b" opacity=".6"/><path d="M190 14C205 4 201-25 186-25C175-25 172-12 173 0" stroke="#d5d9e0" stroke-width="4.5" fill="none" stroke-linecap="round"/></g><g><path d="M248 14C246-34 270-34 268-6" stroke="#d5d9e0" stroke-width="4" fill="none" stroke-linecap="round" opacity=".55" transform="translate(-7 1)"/>
+<rect x="222" y="9" width="62" height="118" rx="8" fill="#8d93a3"/><rect x="224" y="6" width="62" height="118" rx="8" fill="#fff" opacity=".75"/><rect x="226" y="3" width="62" height="118" rx="8" fill="#e0262e"/>
+<text x="257" y="105" font-size="104" fill="#fff" font-family="'Big Shoulders Display'" font-weight="800" text-anchor="middle">3</text><circle cx="257" cy="14" r="4.5" fill="#10132b" opacity=".6"/><path d="M257 14C272 4 268-25 253-25C242-25 239-12 240 0" stroke="#d5d9e0" stroke-width="4.5" fill="none" stroke-linecap="round"/></g></g></g><g transform="translate(338 60) rotate(-12) scale(0.72)"><path d="M-138 0C-138 46-90 62 0 62S138 46 138 0Z" fill="#c3d9c6"/><ellipse rx="138" ry="46" fill="#fff"/><ellipse rx="98" ry="30" fill="none" stroke="#dfeae0" stroke-width="5"/><ellipse rx="54" ry="16" fill="#ff6a21"/></g></svg>
 <div class="page"><h1>Ultimate scorekeeper</h1>
 <div class="list">${btn('days','League day<span>Games, rosters and rules already set up</span>','big go')}${btn('custom','New custom game<span>Your own teams and rules</span>','big')}</div>
 ${gs.length?`<h2>Your games</h2><div class="list">${gs.map(g=>row(g,'open:'+g.id)).join('')}</div>`:''}
