@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Ultimate scorekeeper</title>
+<meta name="description" content="Score keeper for ultimate frisbee league days and custom games.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Big+Shoulders+Display:wght@800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1026);--ink:light-dark(#10132b,#fff);--soft:light-dark(#eceef8,#1d2244);--mute:light-dark(#50557a,#b3b9dc);--blue:light-dark(#1f35e0,#3a50ff);--cone:#ff6a21;--num:'Big Shoulders Display',Impact,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea,select{font:inherit;color:inherit}
+button{border:0;border-radius:12px;background:var(--soft);min-height:48px;padding:10px 16px;font-weight:700;cursor:pointer;touch-action:manipulation;overflow-wrap:anywhere}
+button:active{filter:brightness(.88)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--cone);outline-offset:2px}[tabindex="-1"]{outline:0}
+h1,h2,h3,p{margin:0}h1{font:800 40px/1.05 var(--num)}h2{font:800 27px/1.1 var(--num)}h3{font-size:17px}
+.mute{color:var(--mute)}.small{font-size:15px}
+.page{max-width:620px;margin:auto;padding:12px 16px 40px;display:grid;gap:18px}
+.back{justify-self:start}
+.go{background:var(--cone);color:#10132b;font-size:21px;min-height:64px}
+.home{min-height:100%;background:#1f35e0;color:#fff}
+.home svg{display:block;width:100%;height:min(40vh,330px)}
+.home .page{padding-top:16px}.home h1{font-size:52px}
+.big{display:grid;text-align:left;min-height:88px;padding:14px 20px;align-content:center;font-size:23px;line-height:1.2;color:#10132b;background:#fff}
+.big span{font-size:16px;font-weight:500}.big.go{background:var(--cone)}
+.row{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;padding:14px 16px}
+.row b{display:block}.row em{font:800 25px/1 var(--num)}.row i{font-style:normal;font-weight:500;color:var(--mute);font-size:15px}
+.quiet{background:#1628b0;color:#fff;justify-self:start}.home .row{background:#1628b0}.home .row i{color:#dfe3ff}
+.list{display:grid;gap:8px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pick[aria-pressed=true]{background:var(--blue);color:#fff}
+.roster{list-style:none;margin:8px 0 0;padding:0}.roster li{display:flex;gap:10px;padding:3px 0}.roster b{width:26px;text-align:right}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px;margin:0}dd{margin:0;font-weight:700;text-align:right}
+label{display:grid;gap:5px;font-weight:600}input,textarea,select{width:100%;min-height:48px;padding:10px 12px;border:2px solid var(--mute);border-radius:10px;background:var(--bg)}
+/* game */
+.game{height:100%;min-height:540px;max-width:620px;margin:auto;padding:8px 12px 12px;display:grid;gap:8px;grid-template-rows:auto minmax(0,1fr) auto}
+.bar{display:grid;gap:8px;grid-template:"x c c m" auto "s s s s" auto "a a b b" minmax(150px,1fr)/70px 1fr 1fr 70px;align-items:center;text-align:center}
+.bar button{padding:8px 4px}.mid,.side{display:contents}#clock{grid-area:c}#status{grid-area:s}.bar .team{align-self:stretch}.ta{grid-area:a}.tb{grid-area:b}[data-a=menu]{grid-area:m}
+.field{display:grid;gap:8px;grid-template:"g g" 1.35fr "t t" 1fr "o u" auto/1fr 1fr}
+.field .goal,.field .turn{font:800 clamp(38px,8vh,64px)/1 var(--num);border-radius:20px}.goal span,.turn span{display:block;font:600 17px/1.3 Barlow,sans-serif}
+.goal{grid-area:g;background:var(--cone);color:#10132b}.turn{grid-area:t;background:var(--ink);color:var(--bg)}.side button{line-height:1.2}
+.hint{text-align:center}.btns{display:grid;gap:10px}
+#clock{font:800 46px/1 var(--num);font-variant-numeric:tabular-nums}
+#status{min-height:46px;display:grid;place-items:center;text-align:center;padding:8px 12px;border-radius:12px;background:var(--soft);font-weight:600;line-height:1.2}
+#status.warn{background:#ffd9c4;color:#10132b}#status.cap{background:var(--cone);color:#10132b;font-size:20px;font-weight:700}#status.to{background:var(--ink);color:var(--bg);font-size:20px;font-weight:700}
+.team{border-radius:16px;padding:10px;background:var(--soft);display:grid;align-content:center;text-align:center;line-height:1.15;font-weight:700}
+.team strong{font:800 clamp(60px,13vh,120px)/.95 var(--num)}
+.team small{font-size:15px;font-weight:600;min-height:20px;display:flex;gap:6px;justify-content:center;align-items:center}
+.team.on{background:var(--blue);color:#fff}
+.disc{width:22px;height:10px;border-radius:50%;background:#fff;box-shadow:0 3px 0 #b9c3ff}
+.break{grid-row:1/3;grid-column:1/3;display:grid;gap:10px;align-content:center;text-align:center;background:var(--cone);color:#10132b;border-radius:20px;padding:16px}
+.break h2{font-size:44px}#count{font:800 72px/1 var(--num)}.break button{background:#10132b;color:#fff;min-height:64px;font-size:20px}
+.shade{position:fixed;inset:0;background:#080a1ab3;display:grid;align-items:end;z-index:2}
+.sheet{background:var(--bg);width:100%;max-width:620px;margin:auto auto 0;border-radius:22px 22px 0 0;padding:18px 16px 20px;max-height:92%;overflow:auto;display:grid;gap:12px}
+.players{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.players button{min-height:64px;padding:6px;line-height:1.15}.players b{display:block;font:800 25px/1 var(--num)}
+.players [aria-pressed=true]{background:var(--blue);color:#fff}
+.tag{background:var(--ink);color:var(--bg)}
+table{width:100%;border-collapse:collapse}th,td{padding:7px 4px;text-align:right;border-bottom:1px solid var(--soft)}th:first-child,td:first-child{text-align:left}
+#toast{position:fixed;left:16px;right:16px;bottom:92px;z-index:3;display:grid;justify-items:center;pointer-events:none}#toast span{background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600}
+/* sideways: the main way to use the game screen */
+@media(orientation:landscape),(min-width:600px){
+.hint{display:none}
+.game{max-width:1200px;height:min(100%,max(64vw,300px));min-height:270px;grid-template-rows:auto minmax(0,1fr)}
+.bar{grid-template:"x a c b m" auto/clamp(54px,8vw,72px) minmax(0,1fr) clamp(176px,27vw,300px) minmax(0,1fr) clamp(54px,8vw,72px)}
+.bar>button{align-self:stretch}
+.mid{grid-area:c;display:grid;gap:4px}#clock,#status{grid-area:auto}#clock{font-size:clamp(38px,10vh,64px)}#status,#status.cap,#status.to{min-height:40px;padding:4px 8px;font-size:16px}
+.bar .team{grid-template-columns:minmax(0,1fr) auto;column-gap:8px;padding:6px clamp(8px,1.6vw,16px);font-size:clamp(14px,2.1vw,22px);overflow-wrap:anywhere;align-content:center;align-items:center;line-height:1.1}
+.team strong{grid-area:1/2/3/3}.bar .team strong{font-size:clamp(56px,min(17vh,9vw),110px)}.bar .team small{font-size:14px}.disc{flex:none}.bar .team span,.bar .team small{text-align:left;justify-content:start}
+.tb.team{grid-template-columns:auto minmax(0,1fr)}.tb strong{grid-area:1/1/3/2}
+.bar .team small{min-height:0}.bar .team small:empty{display:none}.bar .team:not(.on) strong{grid-row:1}
+.field{grid-template:minmax(0,1fr)/minmax(0,1fr) 100px minmax(0,1fr)}.goal,.turn{grid-area:auto}
+.field .goal,.field .turn{font-size:clamp(46px,min(17vh,9.5vw),100px)}
+.side{display:grid;gap:8px;align-content:center}.side button{padding:8px 4px;min-height:64px}
+.field.half{grid-template-columns:minmax(0,1fr) 100px}.break{grid-area:auto;grid-template-columns:1fr 1fr;align-items:center;gap:4px 24px}.break h2{align-self:end}#count{grid-area:2/1}.break p{grid-area:1/2;align-self:end}.break button{grid-area:2/2}
+.sheet{max-width:1000px;max-height:97%;padding:12px 16px;gap:10px}.players button{min-height:56px}
+.btns{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}}
+</style></head><body>
+<div id="app" style="height:100%"></div><div id="toast" role="status"></div>
+<script type="module">
+import {initializeApp} from './firebase-app.js';
+import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged,connectAuthEmulator} from './firebase-auth.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,connectFirestoreEmulator,collection,doc,getDoc,getDocs,onSnapshot,query,where,setDoc,writeBatch,serverTimestamp} from './firebase-firestore.js';
+
+// This config only names the project. Access is controlled by firestore.rules.
+const fb=initializeApp({apiKey:'AIzaSyCkOXMAPcGc5B8x3GyVjolV2eEcSGVAFzY',authDomain:'ultimate-scorekeeper-27751.firebaseapp.com',projectId:'ultimate-scorekeeper-27751',storageBucket:'ultimate-scorekeeper-27751.firebasestorage.app',messagingSenderId:'587536171834',appId:'1:587536171834:web:ecf3493d0cd216707a0603'});
+const auth=getAuth(fb),db=initializeFirestore(fb,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+if(location.hostname==='localhost'){connectAuthEmulator(auth,'http://localhost:9099',{disableWarnings:true});connectFirestoreEmulator(db,'localhost',8080)}
+
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const M=60000,KEY='ultimate-scorekeeper-2';
+// WFDF Rules of Ultimate 2025-2028, Appendix v2.0
+const WFDF={target:15,half:8,cap:100,hcap:55,hlen:7,to:2,per:'game',tlen:75};
+
+/* ---------- sample league day (made up), added by an admin ---------- */
+const TEAMS=['Sandstorm','Night Heron','Layout Club','Greatest Hits','Low Tide','Hammer Time','Huckleberries','Zone Rangers'];
+const FIRST='Maya Noam Dana Alex Tamar Yoni Lior Shira Ben Gal Ella Omri Ruth Adam Noa Ido Rona Sam Talia Guy Lena Amit Yael Max Mika Tom Inbar Eli Hila Dan Romi Nir Carmel Jon Anat Uri Sivan Leo Keren Oren Zoe Asaf Neta Ron Stav Roy Orly Tal'.split(' ');
+const roster=t=>Array.from({length:12},(_,i)=>({n:String((i*7+t*3)%89+2),name:FIRST[(t*12+i)%48]+' '+'BCDFGHKLMRST'[(i*5+t+(t>3?4:0))%12]+'.'})).sort((a,b)=>a.n-b.n);
+const SCHED=[[[2,5],[3,6],[4,7]],[[0,4],[1,5],[6,7]],[[0,6],[1,7],[2,3]],[[0,2],[1,4],[3,5]]];
+const TIMES=['09:00','11:00','13:00','15:00'];
+const sample=()=>({date:'2026-12-25',teams:TEAMS.map((name,t)=>({name,roster:roster(t)})),rules:WFDF,rounds:TIMES,games:Object.fromEntries(SCHED.flatMap((r,i)=>r.map(([a,b],f)=>[`${i}-${f}`,{a,b}])))});
+
+/* ---------- state ---------- */
+const DRAFT={a:'',b:'',ra:'',rb:'',target:15,half:8,cap:100,hcap:55,hlen:7,to:2,per:'game'};
+let S={v:'home',games:{},draft:{...DRAFT},sheet:null};
+let memo='';
+let DAYS=null,daysErr='',cloud={},gamesReady='',pending=false,user=null,role=null;
+let me=Math.random().toString(36).slice(2)+Date.now().toString(36);
+try{me=localStorage.getItem(KEY+'-phone')||me;localStorage.setItem(KEY+'-phone',me)}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({...S,sheet:null}));memo=''}catch{if(!memo){memo='x';toast('This browser is not saving games')}}};
+const game=id=>S.games[id]||cloud[id],G=()=>game(S.g);
+const can=g=>!g.day||(g.by===me&&!g.final);
+
+/* ---------- shared data ---------- */
+const dmy=d=>String(d).split('-').reverse().map(x=>x.slice(-2)).join('.');
+const dayOf=id=>DAYS?.find(d=>d.id===id);
+const label=(day,k)=>{const[r,f]=k.split('-');return`League day ${dmy(dayOf(day)?.date||'')}, round ${+r+1}, field ${+f+1}`};
+const tmpl=id=>{const[day,k]=id.split('_'),d=dayOf(day),m=d.games[k];return{id,day,k,label:label(day,k),teams:[d.teams[m.a],d.teams[m.b]],rules:d.rules}};
+// Anyone with the link can write games, so drop anything that is not a valid event.
+function clean(id,d){
+  const pl=(k,p)=>Number.isInteger(p)&&p>=-1&&p<d.teams[k].roster.length?p:null;
+  const ev=d.ev.filter(e=>e&&['goal','turn','to','poss','resume','end'].includes(e.t)&&Number.isFinite(e.ms)&&(!['goal','turn','to'].includes(e.t)||e.k===0||e.k===1))
+    .map(e=>{const o={t:e.t,ms:e.ms};if('k'in e)o.k=e.k;if(e.t==='goal'){o.p=pl(e.k,e.p);o.a=pl(e.k,e.a);if(e.cal)o.cal=1}if(e.t==='turn')o.p=pl(1-e.k,e.p);return o});
+  return{id,label:label(d.day,d.k),day:d.day,k:d.k,teams:d.teams,rules:d.rules,recv:d.recv,start:d.start,pa:d.pa,ev,final:d.final,by:d.by,epoch:d.epoch};
+}
+const sig=g=>g&&JSON.stringify([g.ev.map(e=>[e.t,e.k,e.p??null,e.a??null,e.ms]),g.start,g.pa,g.final,g.by,g.epoch]);
+function commit(g){
+  const{day,k,teams,rules,recv,start,pa,ev,final,by,epoch}=g;
+  setDoc(doc(db,'games',g.id),{day,k,teams,rules,recv,start,pa:pa||0,ev:JSON.parse(JSON.stringify(ev)),final,by,epoch,updated:serverTimestamp()})
+    .catch(e=>toast(e.code==='permission-denied'?'Not saved: another phone took over, or the game is final':'Could not save this game'));
+}
+let stop=null,watching='';
+function watch(day){
+  if(!day||watching===day)return;stop?.();watching=day;cloud={};gamesReady='';
+  stop=onSnapshot(query(collection(db,'games'),where('day','==',day)),{includeMetadataChanges:true},s=>{
+    const was=sig(G()),before=JSON.stringify(Object.values(cloud).map(sig)),first=gamesReady!==day,p0=pending,next={};
+    s.forEach(d=>{try{const g=clean(d.id,d.data());replay(g);next[d.id]=g}catch{}});
+    cloud=next;gamesReady=day;pending=s.metadata.hasPendingWrites;
+    if(first||(S.v==='day'&&before!==JSON.stringify(Object.values(cloud).map(sig)))||(S.v==='game'&&(was!==sig(G())||p0!==pending&&!S.sheet&&G()&&replay(G()).phase==='over')))draw();
+  },()=>{watching='';toast('Could not load the games')});
+}
+onSnapshot(collection(db,'leagueDays'),s=>{DAYS=s.docs.map(d=>({id:d.id,...d.data()})).filter(d=>d.teams&&d.rules&&d.rounds&&d.games).sort((a,b)=>a.date<b.date?1:-1);daysErr='';
+  if(S.v==='days'||S.v==='day'||(S.v==='game'&&!S.games[S.g]))draw()},
+  ()=>{daysErr='League days could not be loaded.';if(S.v==='days')draw()});
+onAuthStateChanged(auth,async u=>{user=u;role=null;if(u)try{role=(await getDoc(doc(db,'admins',u.uid))).data()?.role||null}catch{role='?'}
+  if(['home','days','day','game'].includes(S.v))draw()});
+const ms=g=>{const r=replay(g);return r.phase==='over'?g.ev.at(-1).ms:(g.pa||Date.now())-g.start};
+
+/* Everything on screen is recomputed from the list of events, so undo is always safe. */
+function replay(g){
+  const R=g.rules,r={s:[0,0],poss:g.recv,phase:'play',half:0,ht:R.half,tt:R.target,hc:0,tc:0,to:[R.to,R.to],turns:[0,0],at:[]};
+  for(const e of g.ev){
+    if(e.t==='goal'){
+      r.s[e.k]++;r.poss=1-e.k;const mx=Math.max(...r.s);
+      if(mx>=r.tt)r.phase='over';
+      else{
+        if(R.cap&&!r.tc&&e.ms>=R.cap*M){r.tc=1;r.tt=Math.min(r.tt,mx+1)}
+        if(R.half&&!r.half&&!r.tc){
+          if(mx>=r.ht){r.half=1;r.phase='half';r.halfAt=e.ms;r.poss=1-g.recv}
+          else if(R.hcap&&!r.hc&&e.ms>=R.hcap*M){r.hc=1;r.ht=Math.min(r.ht,mx+1)}
+        }
+      }
+    }else if(e.t==='turn'){r.turns[e.k]++;r.poss=1-e.k}
+    else if(e.t==='poss')r.poss=1-r.poss;
+    else if(e.t==='to')r.to[e.k]--;
+    else if(e.t==='resume'){r.phase='play';if(R.per==='half')r.to=[R.to,R.to]}
+    else if(e.t==='end')r.phase='over';
+    r.at.push([...r.s]);
+  }
+  return r;
+}
+const who=(g,k,p)=>p==null?'':p<0?'Not on roster':g.teams[k].roster[p]?.name||'';
+const fmt=x=>{x=Math.max(0,Math.ceil(x/1000));return Math.floor(x/60)+':'+String(x%60).padStart(2,'0')};
+const up=x=>fmt(Math.floor(x/1000)*1000);
+let tt;function toast(m){$('#toast').innerHTML=`<span>${esc(m)}</span>`;clearTimeout(tt);tt=setTimeout(()=>$('#toast').textContent='',2600)}
+const btn=(a,l,c='',x='')=>`<button class="${c}" data-a="${a}" ${x}>${l}</button>`;
+
+/* ---------- screens ---------- */
+const isAdmin=()=>role==='owner'||role==='admin';
+const row=(g,a)=>{const s=g.ev&&replay(g);return btn(a,`<span><b>${esc(g.teams[0].name)} v ${esc(g.teams[1].name)}</b><i>${esc(g.sub||g.label)}</i></span>${s?`<span style="text-align:right"><em>${s.s.join(' – ')}</em><i style="display:block">${s.phase==='over'?'Final':'In progress'}</i></span>`:'<i>Not started</i>'}`,'row')};
+const V={
+home(){const gs=Object.values(S.games).sort((a,b)=>b.start-a.start);return`<main class="home">
+<svg viewBox="0 0 620 330" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="620" height="330" fill="#1f35e0"/><circle cx="500" cy="80" r="120" fill="#3148f5"/><path d="M0 268Q310 232 620 268V330H0Z" fill="#1628b0"/><path d="M60 330 190 254M560 330 430 254" stroke="#fff" stroke-width="5" opacity=".8"/>
+<path d="M20 210Q110 200 190 158" stroke="#8d9bff" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M60 244Q140 230 210 192" stroke="#8d9bff" stroke-width="5" fill="none" stroke-linecap="round"/>
+<g transform="translate(335 135) rotate(-14)"><path d="M-138 0C-138 46-90 62 0 62S138 46 138 0Z" fill="#b9c3ff"/><ellipse rx="138" ry="46" fill="#fff"/><ellipse rx="98" ry="30" fill="none" stroke="#dfe4ff" stroke-width="5"/><ellipse rx="54" ry="16" fill="#ff6a21"/><path d="M-116-14Q-60-40 20-39" stroke="#dfe4ff" stroke-width="4" fill="none" stroke-linecap="round"/></g>
+<ellipse cx="502" cy="309" rx="58" ry="8" fill="#0f1c86"/><path d="M462 306 494 214Q502 206 510 214L542 306Z" fill="#ff6a21"/><path d="M510 214 542 306H514L502 209Z" fill="#d94d0b"/><path d="M481 252H523L531 276H473Z" fill="#fff"/></svg>
+<div class="page"><h1>Ultimate scorekeeper</h1>
+<div class="list">${btn('days','League day<span>Games, rosters and rules already set up</span>','big go')}${btn('custom','New custom game<span>Your own teams and rules</span>','big')}</div>
+${gs.length?`<h2>Your games</h2><div class="list">${gs.map(g=>row(g,'open:'+g.id)).join('')}</div>`:''}
+<div class="small list">${user?`<p>Signed in as ${esc(user.email||user.displayName||'')}${role&&role!=='?'?`, league ${role==='owner'?'owner':'admin'}`:''}</p>${role==='?'?'<p>Could not check your admin access. Reload when you are online.</p>':role?'':`<p>This account is not a league admin yet. Its ID is <b style="overflow-wrap:anywhere;user-select:all">${esc(user.uid)}</b></p>`}${btn('signout','Sign out','quiet')}`:btn('signin','League admin login','quiet')}</div></div></main>`},
+days:()=>`<main class="page">${btn('home','Back','back')}<h1>League days</h1>${DAYS?DAYS.length?`<div class="list">${DAYS.map(d=>btn('day:'+d.id,`<span><b>League day - ${esc(dmy(d.date))}</b><i>${d.rounds.length} rounds, ${Object.keys(d.games).length} games</i></span>`,'row')).join('')}</div>`:'<p class="mute">No league days yet.</p>':`<p class="mute">${daysErr||'Loading league days...'}</p>`}${isAdmin()?btn('sample','Add a sample league day'):''}</main>`,
+day(){const d=dayOf(S.day);if(!d)return`<main class="page">${btn('days','Back','back')}<p class="mute">${DAYS?'This league day was removed.':'Loading...'}</p></main>`;
+return`<main class="page">${btn('days','Back','back')}<h1>League day - ${esc(dmy(d.date))}</h1>${gamesReady===d.id?'':'<p class="mute">Loading scores...</p>'}${d.rounds.map((time,i)=>{const ks=Object.keys(d.games).filter(k=>+k.split('-')[0]===i).sort((a,b)=>a.split('-')[1]-b.split('-')[1]),on=ks.flatMap(k=>[d.games[k].a,d.games[k].b]),rest=d.teams.filter((_,t)=>!on.includes(t));return`<section class="list"><h2>Round ${i+1}, ${esc(time)}</h2>${ks.map(k=>{const id=d.id+'_'+k;return row({...(cloud[id]||tmpl(id)),sub:'Field '+(+k.split('-')[1]+1)},'open:'+id)}).join('')}${rest.length?`<p class="small mute">Resting: ${rest.map(t=>esc(t.name)).join(', ')}</p>`:''}</section>`}).join('')}${isAdmin()?btn('delday','Delete this league day'):''}</main>`},
+setup(){const g=S.pre;return`<main class="page">${btn(g.day?'day:'+g.day:'custom','Back','back')}<div><h1>${esc(g.teams[0].name)} v ${esc(g.teams[1].name)}</h1><p class="mute">${esc(g.label)}</p></div>
+<section class="list"><h2>Who receives first?</h2><div class="two">${g.teams.map((t,i)=>btn('recv:'+i,esc(t.name),'pick',`aria-pressed="${g.recv===i}"`)).join('')}</div></section>
+${btn('start','Start game clock','go',g.recv==null?'disabled':'')}
+<section class="list"><h2>Rules</h2>${rules(g.rules)}</section>
+<section><h2>Rosters</h2><div class="two" style="margin-top:8px">${g.teams.map(t=>`<div><h3>${esc(t.name)}</h3>${t.roster.length?`<ul class="roster">${t.roster.map(p=>`<li><b>${esc(p.n)}</b>${esc(p.name)}</li>`).join('')}</ul>`:'<p class="mute small">No players added</p>'}</div>`).join('')}</div></section></main>`},
+custom(){const d=S.draft,f=(k,l,m='')=>`<label for="f-${k}">${l}<input id="f-${k}" value="${esc(d[k])}" ${m}></label>`,n=(k,l)=>f(k,l,'inputmode="numeric"'),a=(k,l)=>`<label for="f-${k}">${l}<textarea id="f-${k}" rows="5" placeholder="7 Maya&#10;12 Noam">${esc(d[k])}</textarea></label>`;
+return`<main class="page">${btn('home','Back','back')}<h1>New custom game</h1><div class="two">${f('a','Team 1')}${f('b','Team 2')}${a('ra','Team 1 players')}${a('rb','Team 2 players')}</div><p class="small mute">Players are optional. One per line, number first.</p>
+<h2>Rules</h2><p class="small mute">Filled in with WFDF rules. Use 0 to turn off half time or a cap.</p><div class="two">${n('target','Game to')}${n('half','Half time at')}${n('cap','Time cap (min)')}${n('hcap','Half-time cap (min)')}${n('hlen','Half time (min)')}${n('to','Timeouts per team')}<label for="f-per">Timeouts are<select id="f-per"><option value="game"${d.per==='game'?' selected':''}>per game</option><option value="half"${d.per==='half'?' selected':''}>per half</option></select></label></div>${btn('make','Continue','go')}</main>`},
+game(){const g=G();if(!g)return`<main class="page">${btn(S.day?'day:'+S.day:'home','Back','back')}<p class="mute">${gamesReady===S.day?'This game was removed.':'Loading game...'}</p></main>`;
+const r=replay(g),mine=can(g);if(r.phase==='over')return V.summary();const t=g.teams,last=g.ev.at(-1);
+const L={goal:'goal',turn:'turnover',to:'timeout',poss:'switch',resume:'half start'};
+const team=i=>{const on=r.phase==='play'&&r.poss===i;return`<div class="team ${i?'tb':'ta'} ${on?'on':''}"><span>${esc(t[i].name)}</span><strong>${r.s[i]}</strong><small>${on?'<i class="disc"></i>Has the disc':''}</small></div>`};
+return`<main class="game"><div class="bar">${btn(g.day?'day:'+g.day:'home','Exit')}${team(0)}<div class="mid"><div id="clock" aria-label="Game clock"></div><div id="status"></div></div>${team(1)}${btn('menu','More')}</div>
+<div class="field ${r.phase==='half'||!mine?'half':''}">${!mine?`<div class="break"><h2>${r.phase==='half'?'Half time':'Live score'}</h2>${r.phase==='half'?'<div id="count"></div>':''}<p>Another phone is keeping score</p>${btn('sure:take','Take over scoring')}</div>`:r.phase==='half'?`<div class="break"><h2>Half time</h2><div id="count"></div><p><b>${esc(t[r.poss].name)}</b> receives next</p>${btn('resume','Start second half')}</div>`:btn('goal',`Goal<span>${esc(t[r.poss].name)}</span>`,'goal')}
+<div class="side">${btn('to',`Timeout<br><span class="small">${r.to.join(' – ')} left</span>`,'',r.phase==='half'||!mine?'disabled':'')}${btn('undo',last?`Undo<br><span class="small">${L[last.t]}</span>`:'Undo','',last&&mine?'':'disabled')}</div>
+${r.phase==='half'||!mine?'':btn('turn',`Turnover<span>Disc to ${esc(t[1-r.poss].name)}</span>`,'turn')}</div><p class="hint small mute">Turn your phone sideways for bigger buttons</p></main>`},
+summary(){const g=G(),r=replay(g),w=r.s[0]===r.s[1]?'Tied game':esc(g.teams[r.s[0]>r.s[1]?0:1].name)+' win';
+return`<main class="page">${btn(g.day?'day:'+g.day:'home','Back','back')}<div><h1>${w}</h1><p class="mute">${esc(g.label)}, final after ${up(ms(g))}</p></div>
+<div class="two">${g.teams.map((x,i)=>`<div class="team ${r.s[i]>r.s[1-i]?'on':''}" style="min-height:160px"><span>${esc(x.name)}</span><strong>${r.s[i]}</strong><small>${r.turns[i]} turnover${r.turns[i]===1?"":"s"}</small></div>`).join('')}</div>
+${g.day?`<p class="mute">${g.final?'Final score confirmed.':'Not confirmed yet.'}${pending?' Saved on this phone, waiting for signal.':''}</p>`:''}
+${g.day&&can(g)?btn('sure:confirm','Confirm final score','go'):''}<div class="two">${btn('copy','Copy stats for a spreadsheet')}${can(g)?btn('undo','Undo and keep playing'):g.final?isAdmin()?btn('take','Reopen game'):'':btn('sure:take','Take over scoring')}</div>
+${g.teams.map((x,k)=>`<section><h2>${esc(x.name)}</h2><table><thead><tr><th>Player</th><th>Goals</th><th>Assists</th><th>Blocks</th></tr></thead><tbody>${stats(g,k).map(p=>`<tr><td>${esc(p[0])} ${esc(p[1])}</td><td>${p[2]}</td><td>${p[3]}</td><td>${p[4]}</td></tr>`).join('')}</tbody></table></section>`).join('')}
+<section class="list"><h2>Game log</h2>${log(g,r)}</section></main>`}
+};
+const rules=R=>`<dl><dt>Game to</dt><dd>${R.target}</dd><dt>Half time at</dt><dd>${R.half?`${R.half}, for ${R.hlen} min`:'None'}</dd>${R.half?`<dt>Half-time cap</dt><dd>${R.hcap?R.hcap+' min':'None'}</dd>`:''}<dt>Time cap</dt><dd>${R.cap?R.cap+' min':'None'}</dd><dt>Timeouts</dt><dd>${R.to} per ${R.per}, ${R.tlen} sec</dd></dl>`;
+function stats(g,k){const rows=g.teams[k].roster.map(p=>[p.n,p.name,0,0,0]),x=['','Not on roster',0,0,0],add=(p,c)=>{if(p!=null)(p<0?x:rows[p])[c]++};
+  for(const e of g.ev){if(e.t==='goal'&&e.k===k){add(e.p,2);add(e.a,3)}if(e.t==='turn'&&e.k!==k)add(e.p,4)}
+  return x[2]+x[3]+x[4]||!rows.length?[...rows,x]:rows}
+function log(g,r){return g.ev.map((e,i)=>{const n=e.k==null?'':g.teams[e.k].name,o=e.k==null?'':g.teams[1-e.k].name;
+  const [h,s]=e.t==='goal'?[`Goal, ${n} (${r.at[i].join(' – ')})`,e.cal?`${who(g,e.k,e.p)||'Scorer not recorded'}, Callahan`:`${who(g,e.k,e.p)||'Scorer not recorded'}${e.a!=null?', assist '+who(g,e.k,e.a):''}`]:e.t==='turn'?[`Turnover, ${n}`,e.p!=null?`Block by ${who(g,1-e.k,e.p)}, ${o}`:'No block recorded']:e.t==='to'?[`Timeout, ${n}`,'']:[{poss:'Possession switched',resume:'Second half started',end:'Game ended'}[e.t],''];
+  const b=`<span><b>${esc(h)}</b><i>${esc(s)}</i></span><i>${up(e.ms)}</i>`;return can(g)&&(e.t==='goal'||e.t==='turn')?btn('edit:'+i,b,'row'):`<div class="row">${b}</div>`}).reverse().join('')||'<p class="mute">Nothing recorded yet.</p>'}
+
+/* ---------- sheets ---------- */
+function sheet(){const s=S.sheet,g=G();if(!s)return'';
+if(s.t==='delday')return`<div class="shade"><div class="sheet" role="dialog" aria-modal="true"><h2 tabindex="-1">Delete this league day?</h2><p>Its games, scores and stats will be deleted for everyone. This cannot be undone.</p><div class="two">${btn('deldayYes','Delete league day','go')}${btn('close','Cancel')}</div></div></div>`;
+if(!g)return'';if(!can(g)&&!['menu','sure'].includes(s.t)){S.sheet=null;return''}const e=g.ev[s.i],r=replay(g),isLast=s.i===g.ev.length-1;
+const grid=(k,cur,skip)=>`<div class="players">${g.teams[k].roster.map((p,i)=>i===skip?'':btn('p:'+i,`<b>${esc(p.n)}</b>${esc(p.name)}`,'',`aria-pressed="${cur===i}"`)).join('')}${btn('p:-1','Not on roster','',`aria-pressed="${cur===-1}"`)}</div>`;
+let h='';
+if(s.t==='goal')h=s.step==='a'?`<h2 tabindex="-1">Who threw the assist?</h2><p class="mute">${esc(who(g,e.k,e.p)||g.teams[e.k].name)} scored</p>${grid(e.k,e.a,e.p>=0?e.p:null)}${btn('close','No assist recorded','tag')}`
+:`<h2 tabindex="-1">Who scored for ${esc(g.teams[e.k].name)}?</h2>${grid(e.k,e.p)}<div class="two">${btn('close','Skip','tag')}${s.fresh&&isLast?btn('undo','Undo goal'):btn('clear','Clear names')}</div>`;
+if(s.t==='turn'){const k=1-e.k;h=s.step==='ask'?`<h2 tabindex="-1">Was there a block?</h2><p class="mute">Turnover recorded. ${esc(g.teams[k].name)} has the disc.</p><div class="two">${btn('close','No block','go')}${btn('block','Yes, a block','tag')}</div>${btn('undo','Undo turnover')}`:`<h2 tabindex="-1">Who made the block?</h2><p class="mute">${esc(g.teams[k].name)}</p>${grid(k,e.p)}<div class="btns">${s.fresh?btn('close','No block','tag'):''}${s.fresh&&isLast?`${btn('cal',s.cal?'Callahan is on: tap the player who caught it':'Caught in the end zone (Callahan goal)','pick',`aria-pressed="${!!s.cal}"`)}${btn('undo','Undo turnover')}`:btn('clear','Remove block')}</div>`}
+if(s.t==='to')h=`<h2 tabindex="-1">Who called the timeout?</h2><div class="two">${g.teams.map((t,i)=>btn('to:'+i,`${esc(t.name)}<br><span class="small">${r.to[i]} left</span>`,'',r.to[i]>0?'':'disabled')).join('')}</div>${btn('close','Cancel')}`;
+if(s.t==='menu')h=`<h2 tabindex="-1">Game options</h2>${can(g)?`<div class="two">${btn('pause',g.pa?'Resume clock':'Pause clock')}${btn('poss','Switch possession','',r.phase==='play'?'':'disabled')}${btn('sure:end','End game')}${btn('sure:del',g.day?'Restart game':'Discard game')}</div>`:''}<h2>Game log</h2>${can(g)?'<p class="small mute">Tap a goal or turnover to fix the names.</p>':''}${log(g,r)}${btn('close','Close','tag')}`;
+if(s.t==='sure'){const[q,p,b]={end:['End the game now?',`The final score will be ${r.s.join(' - ')}. You can still undo it.`,'End game'],
+del:g.day?['Restart this game?','You go back to the setup screen. The current score is replaced when you start the clock again.','Restart game']:['Discard this game?','Its score and stats will be deleted. This cannot be undone.','Discard game'],
+take:['Take over scoring?','Scoring moves to this phone, and the other phone can only watch. Goals it recorded without signal may be lost.','Take over'],
+confirm:[`Confirm ${r.s.join(' - ')}?`,'After this, only a league admin can change the game.','Confirm score']}[s.w];h=`<h2 tabindex="-1">${q}</h2><p>${p}</p><div class="two">${btn(s.w,b,'go')}${btn('close','Cancel')}</div>`}
+return`<div class="shade"><div class="sheet" role="dialog" aria-modal="true">${h}</div></div>`}
+
+/* ---------- live clock ---------- */
+let was='';
+function status(g,r,now){const R=g.rules,e=g.ev.at(-1),left=e?.t==='to'?R.tlen*1000-(now-e.ms):0;
+  if(g.pa)return['cap','Clock paused'];
+  if(left>0)return['to',`Timeout, ${esc(g.teams[e.k].name)}: ${fmt(left)}`];
+  if(r.phase==='half')return['','Second half starts when the disc is pulled'];
+  const uni=Math.min(...r.s)===r.tt-1?'Next goal wins':'';
+  if(r.tc)return['cap',uni||`Time cap reached: game to ${r.tt}`];
+  if(R.cap&&now>=R.cap*M)return['cap','Time cap! Finish this point'];
+  if(R.cap&&now>=(R.cap-5)*M)return['warn',`Time cap in ${fmt(R.cap*M-now)}`];
+  if(uni)return['cap',uni];
+  if(R.half&&!r.half){
+    if(r.hc)return['cap',`Half-time cap reached: half at ${r.ht}`];
+    if(R.hcap&&now>=R.hcap*M)return['cap','Half-time cap! Finish this point'];
+    if(R.hcap&&now>=(R.hcap-5)*M)return['warn',`Half-time cap in ${fmt(R.hcap*M-now)}`];
+    return['',`First half, half time at ${r.ht}`]}
+  return['',`${r.half?'Second half, game':'Game'} to ${r.tt}`]}
+function tick(){const g=S.v==='game'&&G(),c=$('#clock');if(!g||!c)return;const r=replay(g),now=ms(g),[k,h]=status(g,r,now),el=$('#status');
+  c.textContent=up(now);el.className=k;if(el.innerHTML!==h)el.innerHTML=h;
+  const key=k==='cap'?h:'';if(key&&key!==was)try{navigator.vibrate?.([200,100,200])}catch{}was=key;
+  const n=$('#count');if(n){const l=g.rules.hlen*M-(now-r.halfAt);n.textContent=l>0?fmt(l):'Time to start'}}
+function draw(top){const sc=$('.sheet')?.scrollTop;app.innerHTML=(V[S.v]||V.home)()+sheet();if(top)scrollTo(0,0);if(S.sheet){if(!top&&sc)$('.sheet').scrollTop=sc;$('.sheet h2')?.focus({preventScroll:true})}tick();save()}
+const nav=(v,x={})=>{Object.assign(S,{v,sheet:null},x);if(v==='day'||v==='game')watch(S.day);draw(1)};
+const push=e=>{const g=G();e.ms=ms(g);g.ev.push(e);return g.ev.length-1};
+
+/* ---------- actions ---------- */
+const parse=t=>t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^#?(\d+)[\s,.:-]*(.*)$/);return m?{n:m[1],name:m[2]||'Player '+m[1]}:{n:'',name:l}});
+const A={
+home:()=>nav('home'),days:()=>nav('days'),day:d=>nav('day',{day:d}),custom:()=>nav('custom'),
+open(id){if(game(id))nav('game',{g:id});else if(gamesReady===id.split('_')[0])nav('setup',{pre:tmpl(id)});else toast('Still loading the scores')},
+recv(i){S.pre.recv=+i;draw()},
+make(){const d=S.draft,n=k=>Math.max(0,Math.min(999,parseInt(d[k])||0)),target=n('target')||15,half=n('half');
+  if(half>=target)return toast('Half time must come before the winning score');
+  nav('setup',{pre:{id:'c'+Date.now(),label:'Custom game',teams:[['a','ra','Team 1'],['b','rb','Team 2']].map(([a,b,c])=>({name:d[a].trim()||c,roster:parse(d[b])})),rules:{target,half,cap:n('cap'),hcap:n('hcap'),hlen:n('hlen'),to:n('to'),per:d.per,tlen:75}}})},
+start(){const p=S.pre;
+  if(p.day){const o=cloud[p.id];if(o&&o.by!==me)return nav('game',{g:p.id,pre:null});
+    const g=cloud[p.id]={...p,start:Date.now(),pa:0,ev:[],final:false,by:me,epoch:(o?.epoch||0)+1};commit(g);nav('game',{g:g.id,pre:null})}
+  else{S.games[p.id]={...p,start:Date.now(),ev:[]};S.draft={...DRAFT};nav('game',{g:p.id,pre:null})}
+  try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{}},
+take(){const g=G();g.by=me;g.epoch++;g.final=false;S.sheet=null;draw(1)},
+confirm(){G().final=true;S.sheet=null;draw(1)},
+async signin(){try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){if(!/popup-closed|cancelled-popup/.test(e.code))toast({'auth/configuration-not-found':'Google login is not turned on in Firebase yet','auth/operation-not-allowed':'Google login is not turned on in Firebase yet','auth/unauthorized-domain':'This web address is not allowed in Firebase yet','auth/popup-blocked':'Your browser blocked the login window'}[e.code]||'Login failed. Try again')}},
+signout:()=>signOut(auth),
+async sample(){try{await setDoc(doc(collection(db,'leagueDays')),sample());toast('Sample league day added')}catch{toast('Could not add the league day')}},
+delday(){S.sheet={t:'delday'};draw(1)},
+async deldayYes(){const id=S.day;try{const s=await getDocs(query(collection(db,'games'),where('day','==',id))),b=writeBatch(db);s.forEach(d=>b.delete(d.ref));b.delete(doc(db,'leagueDays',id));await b.commit();nav('days');toast('League day deleted')}catch{S.sheet=null;draw();toast('Could not delete the league day')}},
+goal(){const k=replay(G()).poss;S.sheet={t:'goal',i:push({t:'goal',k}),fresh:1};draw(1)},
+turn(){const k=replay(G()).poss;S.sheet={t:'turn',i:push({t:'turn',k}),fresh:1,step:'ask'};draw(1)},
+edit(i){S.sheet={t:G().ev[i].t,i:+i};draw(1)},
+block(){S.sheet.step='who';draw(1)},
+cal(){S.sheet.cal=!S.sheet.cal;draw()},
+p(p){p=+p;const s=S.sheet,g=G(),e=g.ev[s.i];
+  if(s.t==='goal'){if(s.step==='a'){e.a=p;S.sheet=null}else{e.p=p;if(e.a===p&&p>=0)e.a=null;if(e.cal){g.ev[s.i-1].p=p;S.sheet=null}else s.step='a'}}
+  else{e.p=p;if(s.cal)g.ev.push({t:'goal',k:1-e.k,p,cal:1,ms:e.ms});else if(g.ev[s.i+1]?.cal)g.ev[s.i+1].p=p;S.sheet=null}
+  draw(!!S.sheet)},
+clear(){const g=G(),i=S.sheet.i,e=g.ev[i];e.p=e.a=null;if(e.cal)g.ev[i-1].p=null;if(g.ev[i+1]?.cal)g.ev[i+1].p=null;S.sheet=null;draw()},
+to(k){if(k==null)S.sheet={t:'to'};else{push({t:'to',k:+k});S.sheet=null}draw()},
+undo(){const g=G(),e=g.ev.pop();if(!e)return;if(e.cal)g.ev.pop();S.sheet=null;draw();toast({goal:'Goal removed',turn:'Turnover removed',to:'Timeout removed',poss:'Possession switched back',resume:'Back to half time',end:'Game reopened'}[e.t])},
+resume(){push({t:'resume'});draw()},
+menu(){S.sheet={t:'menu'};draw(1)},close(){S.sheet=null;draw()},
+pause(){const g=G();if(g.pa){g.start+=Date.now()-g.pa;g.pa=0}else g.pa=Date.now();S.sheet=null;draw()},
+poss(){push({t:'poss'});S.sheet=null;draw()},
+sure(w){S.sheet={t:'sure',w};draw(1)},
+end(){push({t:'end'});S.sheet=null;draw(1)},
+del(){const g=G();if(g.day)return nav('setup',{pre:tmpl(g.id)});delete S.games[g.id];nav('home',{g:null})},
+async copy(){const g=G(),q=x=>/^[=+@-]/.test(x)?"'"+x:String(x).replace(/\s+/g,' '),T=[['Team','Number','Player','Goals','Assists','Blocks'],...g.teams.flatMap((t,k)=>stats(g,k).map(p=>[t.name,...p]))].map(r=>r.map(q).join('\t')).join('\n');
+  try{await navigator.clipboard.writeText(T);toast('Copied. Paste it into Excel or Google Sheets')}catch{toast('Copying is blocked in this browser')}}
+};
+const WRITES=['goal','turn','p','clear','to','undo','resume','pause','poss','end','take','confirm'];
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled){const[a,x]=b.dataset.a.split(/:(.*)/s),g=S.v==='game'&&G(),w=WRITES.includes(a)&&!(a==='to'&&x==null);
+  if(g&&(w||a==='edit')&&a!=='take'&&!can(g))return draw();A[a](x);if(g&&g.day&&w)commit(g)}else if(e.target.className==='shade')A.close()});
+document.addEventListener('keydown',e=>{if(!S.sheet)return;if(e.key==='Escape')A.close();
+  if(e.key==='Tab'){const f=[...document.querySelectorAll('.sheet button:not(:disabled)')],i=f.indexOf(document.activeElement);if(e.shiftKey?i<=0:i===f.length-1){e.preventDefault();f.at(e.shiftKey?-1:0).focus()}}});
+document.addEventListener('input',e=>{if(e.target.id.startsWith('f-')){S.draft[e.target.id.slice(2)]=e.target.value;save()}});
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d?.games)S=d}catch{}
+if(S.v==='setup'&&!S.pre)S.v='home';
+if(S.v==='day'||S.v==='game'||S.pre?.day)watch(S.day);
+draw();
+setInterval(tick,250);
+</script></body></html>

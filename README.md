@@ -1,1 +1,15 @@
-# ultimate-scorekeeper
+# Ultimate scorekeeper
+
+Web app for keeping score at ultimate league days. Plain HTML and JavaScript in `docs/`, no build step. Data is in Cloud Firestore.
+
+- `docs/index.html`: the app
+- `docs/firebase-*.js`: Firebase web SDK 13.5.1, copied from the `firebase` npm package
+- `firestore.rules`: who can read and write what. Paste into Firebase console > Firestore Database > Rules after every change.
+- `test/e2e.cjs`: end-to-end test against the local Firebase emulators
+
+Admins are documents in the `admins` collection. The document ID is the person's user ID (shown in the app after login) and the field `role` is `owner` or `admin`.
+
+Test (needs Node, Playwright and Java 21 with firebase-tools 14):
+
+    firebase emulators:exec --project ultimate-scorekeeper-27751 --only auth,firestore "node test/e2e.cjs"
+Hosted with GitHub Pages from the `docs` folder on the default branch.

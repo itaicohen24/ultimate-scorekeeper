@@ -1,0 +1,51 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function me() { return /databases/$(db)/documents/admins/$(request.auth.uid); }
+    function admin() { return request.auth != null && exists(me()); }
+    function owner() { return admin() && get(me()).data.role == 'owner'; }
+
+    // The first owner is added by hand in the Firebase console.
+    match /admins/{uid} {
+      allow get: if (request.auth != null && request.auth.uid == uid) || owner();
+      allow list: if owner();
+      allow write: if owner() && uid != request.auth.uid;
+    }
+
+    // Anyone can open a league day. Only admins can change one.
+    match /leagueDays/{day} {
+      allow read: if true;
+      allow write: if admin();
+    }
+
+    // Anyone can keep score, but only for games that are on a league day,
+    // from one phone at a time, and not after the final score is confirmed.
+    match /games/{id} {
+      function next() { return request.resource.data; }
+      function old() { return resource.data; }
+      function shape() {
+        return next().keys().hasOnly(['day','k','teams','rules','recv','start','pa','ev','final','by','epoch','updated'])
+          && next().day is string && next().k is string && id == next().day + '_' + next().k
+          && next().recv in [0, 1] && next().start is number && next().pa is number
+          && next().ev is list && next().ev.size() <= 500
+          && next().final is bool && next().by is string && next().by.size() <= 40
+          && next().epoch is int && next().updated == request.time;
+      }
+      function matchesDay() {
+        let d = get(/databases/$(db)/documents/leagueDays/$(next().day)).data;
+        let m = d.games[next().k];
+        return next().rules == d.rules && next().teams == [d.teams[m.a], d.teams[m.b]];
+      }
+      function sameSetup() { return next().teams == old().teams && next().rules == old().rules; }
+      // A phone that was taken over has an old epoch, so its late writes are refused.
+      function samePhone() { return next().by == old().by && next().epoch == old().epoch; }
+      function takeOver() { return next().epoch == old().epoch + 1; }
+
+      allow read: if true;
+      allow create: if shape() && next().epoch == 1 && matchesDay();
+      allow update: if shape() && (samePhone() || takeOver()) && (sameSetup() || matchesDay())
+                    && (old().final == false || admin());
+      allow delete: if admin();
+    }
+  }
+}
