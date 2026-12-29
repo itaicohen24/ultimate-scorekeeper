@@ -3,7 +3,8 @@
 Web app for keeping score at ultimate league days. Plain HTML and JavaScript in `docs/`, no build step. Data is in Cloud Firestore.
 
 - `docs/index.html`: the app
-- `docs/firebase-*.js`: Firebase web SDK 13.5.1, copied from the `firebase` npm package
+- `docs/sdk-13.5.1/`: Firebase web SDK 13.5.1, copied from the `firebase` npm package
+- `docs/sw.js`: lets the app open without signal
 - `firestore.rules`: who can read and write what. Paste into Firebase console > Firestore Database > Rules after every change.
 - `test/e2e.cjs`: end-to-end test against the local Firebase emulators
 

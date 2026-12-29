@@ -3,8 +3,13 @@
 <title>Ultimate scorekeeper</title>
 <meta name="description" content="Score keeper for ultimate frisbee league days and custom games.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Big+Shoulders+Display:wght@800&display=swap">
+<meta name="theme-color" content="#1f35e0"><meta name="apple-mobile-web-app-title" content="Scorekeeper">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/192.png"><link rel="apple-touch-icon" href="icons/180.png">
 <style>
+@font-face{font-family:Barlow;font-weight:500;font-display:swap;src:url(fonts/barlow-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:Barlow;font-weight:600;font-display:swap;src:url(fonts/barlow-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Barlow;font-weight:700;font-display:swap;src:url(fonts/barlow-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Big Shoulders Display';font-weight:800;font-display:swap;src:url(fonts/big-shoulders-display-latin-800-normal.woff2) format('woff2')}
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0d1026);--ink:light-dark(#10132b,#fff);--soft:light-dark(#eceef8,#1d2244);--mute:light-dark(#50557a,#b3b9dc);--blue:light-dark(#1f35e0,#3a50ff);--cone:#ff6a21;--num:'Big Shoulders Display',Impact,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -79,9 +84,9 @@ table{width:100%;border-collapse:collapse}th,td{padding:7px 4px;text-align:right
 </style></head><body>
 <div id="app" style="height:100%"></div><div id="toast" role="status"></div>
 <script type="module">
-import {initializeApp} from './firebase-app.js';
-import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged,connectAuthEmulator} from './firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,connectFirestoreEmulator,collection,doc,getDoc,getDocs,onSnapshot,query,where,setDoc,writeBatch,serverTimestamp} from './firebase-firestore.js';
+import {initializeApp} from './sdk-13.5.1/firebase-app.js';
+import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged,connectAuthEmulator} from './sdk-13.5.1/firebase-auth.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,connectFirestoreEmulator,collection,doc,getDoc,getDocs,onSnapshot,query,where,setDoc,writeBatch,serverTimestamp} from './sdk-13.5.1/firebase-firestore.js';
 
 // This config only names the project. Access is controlled by firestore.rules.
 const fb=initializeApp({apiKey:'AIzaSyCkOXMAPcGc5B8x3GyVjolV2eEcSGVAFzY',authDomain:'ultimate-scorekeeper-27751.firebaseapp.com',projectId:'ultimate-scorekeeper-27751',storageBucket:'ultimate-scorekeeper-27751.firebasestorage.app',messagingSenderId:'587536171834',appId:'1:587536171834:web:ecf3493d0cd216707a0603'});
@@ -126,19 +131,26 @@ function clean(id,d){
   return{id,label:label(d.day,d.k),day:d.day,k:d.k,teams:d.teams,rules:d.rules,recv:d.recv,start:d.start,pa:d.pa,ev,final:d.final,by:d.by,epoch:d.epoch};
 }
 const sig=g=>g&&JSON.stringify([g.ev.map(e=>[e.t,e.k,e.p??null,e.a??null,e.ms]),g.start,g.pa,g.final,g.by,g.epoch]);
+// Saves on their way to Firestore's local copy. Until a snapshot shows the save,
+// older snapshots must not replace what is on screen.
+const unsettled={};
 function commit(g){
+  unsettled[g.id]=sig(g);
   const{day,k,teams,rules,recv,start,pa,ev,final,by,epoch}=g;
   setDoc(doc(db,'games',g.id),{day,k,teams,rules,recv,start,pa:pa||0,ev:JSON.parse(JSON.stringify(ev)),final,by,epoch,updated:serverTimestamp()})
-    .catch(e=>toast(e.code==='permission-denied'?'Not saved: another phone took over, or the game is final':'Could not save this game'));
+    .catch(async e=>{delete unsettled[g.id];toast(e.code==='permission-denied'?'Not saved: another phone took over, or the game is final':'Could not save this game');
+      try{const d=await getDoc(doc(db,'games',g.id));if(watching===g.day&&!unsettled[g.id]){if(d.exists())cloud[g.id]=clean(d.id,d.data());else delete cloud[g.id];draw()}}catch{}});
 }
 let stop=null,watching='';
 function watch(day){
   if(!day||watching===day)return;stop?.();watching=day;cloud={};gamesReady='';
   stop=onSnapshot(query(collection(db,'games'),where('day','==',day)),{includeMetadataChanges:true},s=>{
     const was=sig(G()),before=JSON.stringify(Object.values(cloud).map(sig)),first=gamesReady!==day,p0=pending,next={};
-    s.forEach(d=>{try{const g=clean(d.id,d.data());replay(g);next[d.id]=g}catch{}});
+    s.forEach(d=>{try{const g=clean(d.id,d.data());replay(g);const mine=cloud[d.id];
+      if(unsettled[d.id]&&mine&&g.epoch<=mine.epoch&&sig(g)!==unsettled[d.id])next[d.id]=mine;else{delete unsettled[d.id];next[d.id]=g}}catch{}});
+    for(const id in unsettled)if(!next[id]&&cloud[id])next[id]=cloud[id];
     cloud=next;gamesReady=day;pending=s.metadata.hasPendingWrites;
-    if(first||(S.v==='day'&&before!==JSON.stringify(Object.values(cloud).map(sig)))||(S.v==='game'&&(was!==sig(G())||p0!==pending&&!S.sheet&&G()&&replay(G()).phase==='over')))draw();
+    if(first||(S.v==='day'&&(p0!==pending||before!==JSON.stringify(Object.values(cloud).map(sig))))||(S.v==='game'&&(was!==sig(G())||p0!==pending&&!S.sheet&&G()&&replay(G()).phase==='over')))draw();
   },()=>{watching='';toast('Could not load the games')});
 }
 onSnapshot(collection(db,'leagueDays'),s=>{DAYS=s.docs.map(d=>({id:d.id,...d.data()})).filter(d=>d.teams&&d.rules&&d.rounds&&d.games).sort((a,b)=>a.date<b.date?1:-1);daysErr='';
@@ -189,10 +201,10 @@ home(){const gs=Object.values(S.games).sort((a,b)=>b.start-a.start);return`<main
 <div class="page"><h1>Ultimate scorekeeper</h1>
 <div class="list">${btn('days','League day<span>Games, rosters and rules already set up</span>','big go')}${btn('custom','New custom game<span>Your own teams and rules</span>','big')}</div>
 ${gs.length?`<h2>Your games</h2><div class="list">${gs.map(g=>row(g,'open:'+g.id)).join('')}</div>`:''}
-<div class="small list">${user?`<p>Signed in as ${esc(user.email||user.displayName||'')}${role&&role!=='?'?`, league ${role==='owner'?'owner':'admin'}`:''}</p>${role==='?'?'<p>Could not check your admin access. Reload when you are online.</p>':role?'':`<p>This account is not a league admin yet. Its ID is <b style="overflow-wrap:anywhere;user-select:all">${esc(user.uid)}</b></p>`}${btn('signout','Sign out','quiet')}`:btn('signin','League admin login','quiet')}</div></div></main>`},
+<div class="small list">${installed()?'':install?btn('install','Add to home screen','quiet'):iphone?'<p>To add this app to your home screen, tap Share in Safari, then Add to Home Screen.</p>':''}${user?`<p>Signed in as ${esc(user.email||user.displayName||'')}${role&&role!=='?'?`, league ${role==='owner'?'owner':'admin'}`:''}</p>${role==='?'?'<p>Could not check your admin access. Reload when you are online.</p>':role?'':`<p>This account is not a league admin yet. Its ID is <b style="overflow-wrap:anywhere;user-select:all">${esc(user.uid)}</b></p>`}${btn('signout','Sign out','quiet')}`:btn('signin','League admin login','quiet')}</div></div></main>`},
 days:()=>`<main class="page">${btn('home','Back','back')}<h1>League days</h1>${DAYS?DAYS.length?`<div class="list">${DAYS.map(d=>btn('day:'+d.id,`<span><b>League day - ${esc(dmy(d.date))}</b><i>${d.rounds.length} rounds, ${Object.keys(d.games).length} games</i></span>`,'row')).join('')}</div>`:'<p class="mute">No league days yet.</p>':`<p class="mute">${daysErr||'Loading league days...'}</p>`}${isAdmin()?btn('sample','Add a sample league day'):''}</main>`,
 day(){const d=dayOf(S.day);if(!d)return`<main class="page">${btn('days','Back','back')}<p class="mute">${DAYS?'This league day was removed.':'Loading...'}</p></main>`;
-return`<main class="page">${btn('days','Back','back')}<h1>League day - ${esc(dmy(d.date))}</h1>${gamesReady===d.id?'':'<p class="mute">Loading scores...</p>'}${d.rounds.map((time,i)=>{const ks=Object.keys(d.games).filter(k=>+k.split('-')[0]===i).sort((a,b)=>a.split('-')[1]-b.split('-')[1]),on=ks.flatMap(k=>[d.games[k].a,d.games[k].b]),rest=d.teams.filter((_,t)=>!on.includes(t));return`<section class="list"><h2>Round ${i+1}, ${esc(time)}</h2>${ks.map(k=>{const id=d.id+'_'+k;return row({...(cloud[id]||tmpl(id)),sub:'Field '+(+k.split('-')[1]+1)},'open:'+id)}).join('')}${rest.length?`<p class="small mute">Resting: ${rest.map(t=>esc(t.name)).join(', ')}</p>`:''}</section>`}).join('')}${isAdmin()?btn('delday','Delete this league day'):''}</main>`},
+return`<main class="page">${btn('days','Back','back')}<h1>League day - ${esc(dmy(d.date))}</h1>${gamesReady===d.id?'':'<p class="mute">Loading scores...</p>'}${pending?'<p><b>Some scores are saved only on this phone.</b> They will be sent when it has signal. Keep the app open until this message goes away.</p>':''}${d.rounds.map((time,i)=>{const ks=Object.keys(d.games).filter(k=>+k.split('-')[0]===i).sort((a,b)=>a.split('-')[1]-b.split('-')[1]),on=ks.flatMap(k=>[d.games[k].a,d.games[k].b]),rest=d.teams.filter((_,t)=>!on.includes(t));return`<section class="list"><h2>Round ${i+1}, ${esc(time)}</h2>${ks.map(k=>{const id=d.id+'_'+k;return row({...(cloud[id]||tmpl(id)),sub:'Field '+(+k.split('-')[1]+1)},'open:'+id)}).join('')}${rest.length?`<p class="small mute">Resting: ${rest.map(t=>esc(t.name)).join(', ')}</p>`:''}</section>`}).join('')}${isAdmin()?btn('delday','Delete this league day'):''}</main>`},
 setup(){const g=S.pre;return`<main class="page">${btn(g.day?'day:'+g.day:'custom','Back','back')}<div><h1>${esc(g.teams[0].name)} v ${esc(g.teams[1].name)}</h1><p class="mute">${esc(g.label)}</p></div>
 <section class="list"><h2>Who receives first?</h2><div class="two">${g.teams.map((t,i)=>btn('recv:'+i,esc(t.name),'pick',`aria-pressed="${g.recv===i}"`)).join('')}</div></section>
 ${btn('start','Start game clock','go',g.recv==null?'disabled':'')}
@@ -228,7 +240,7 @@ function log(g,r){return g.ev.map((e,i)=>{const n=e.k==null?'':g.teams[e.k].name
 /* ---------- sheets ---------- */
 function sheet(){const s=S.sheet,g=G();if(!s)return'';
 if(s.t==='delday')return`<div class="shade"><div class="sheet" role="dialog" aria-modal="true"><h2 tabindex="-1">Delete this league day?</h2><p>Its games, scores and stats will be deleted for everyone. This cannot be undone.</p><div class="two">${btn('deldayYes','Delete league day','go')}${btn('close','Cancel')}</div></div></div>`;
-if(!g)return'';if(!can(g)&&!['menu','sure'].includes(s.t)){S.sheet=null;return''}const e=g.ev[s.i],r=replay(g),isLast=s.i===g.ev.length-1;
+if(!g)return'';if(!can(g)&&!['menu','sure'].includes(s.t)||s.i!=null&&!g.ev[s.i]){S.sheet=null;return''}const e=g.ev[s.i],r=replay(g),isLast=s.i===g.ev.length-1;
 const grid=(k,cur,skip)=>`<div class="players">${g.teams[k].roster.map((p,i)=>i===skip?'':btn('p:'+i,`<b>${esc(p.n)}</b>${esc(p.name)}`,'',`aria-pressed="${cur===i}"`)).join('')}${btn('p:-1','Not on roster','',`aria-pressed="${cur===-1}"`)}</div>`;
 let h='';
 if(s.t==='goal')h=s.step==='a'?`<h2 tabindex="-1">Who threw the assist?</h2><p class="mute">${esc(who(g,e.k,e.p)||g.teams[e.k].name)} scored</p>${grid(e.k,e.a,e.p>=0?e.p:null)}${btn('close','No assist recorded','tag')}`
@@ -263,7 +275,20 @@ function tick(){const g=S.v==='game'&&G(),c=$('#clock');if(!g||!c)return;const r
   c.textContent=up(now);el.className=k;if(el.innerHTML!==h)el.innerHTML=h;
   const key=k==='cap'?h:'';if(key&&key!==was)try{navigator.vibrate?.([200,100,200])}catch{}was=key;
   const n=$('#count');if(n){const l=g.rules.hlen*M-(now-r.halfAt);n.textContent=l>0?fmt(l):'Time to start'}}
-function draw(top){const sc=$('.sheet')?.scrollTop;app.innerHTML=(V[S.v]||V.home)()+sheet();if(top)scrollTo(0,0);if(S.sheet){if(!top&&sc)$('.sheet').scrollTop=sc;$('.sheet h2')?.focus({preventScroll:true})}tick();save()}
+/* ---------- phone behaviour ---------- */
+let lock=null,asking=false,install=null;
+const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true,iphone=/iPhone|iPad/.test(navigator.userAgent);
+async function phoneMode(){
+  const g=S.v==='game'&&G(),live=!!g&&replay(g).phase!=='over';
+  try{if(live&&installed())await screen.orientation.lock('landscape');else screen.orientation.unlock()}catch{}
+  if(live&&!lock&&!asking&&document.visibilityState==='visible'){asking=true;try{lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}catch{}asking=false}
+  else if(!live&&lock)lock.release();
+}
+document.addEventListener('visibilitychange',phoneMode);
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();install=e;if(S.v==='home')draw()});
+addEventListener('appinstalled',()=>{install=null;if(S.v==='home')draw()});
+navigator.serviceWorker?.register('sw.js').catch(()=>{});
+function draw(top){const sc=$('.sheet')?.scrollTop;app.innerHTML=(V[S.v]||V.home)()+sheet();if(top)scrollTo(0,0);if(S.sheet){if(!top&&sc)$('.sheet').scrollTop=sc;$('.sheet h2')?.focus({preventScroll:true})}tick();save();phoneMode()}
 const nav=(v,x={})=>{Object.assign(S,{v,sheet:null},x);if(v==='day'||v==='game')watch(S.day);draw(1)};
 const push=e=>{const g=G();e.ms=ms(g);g.ev.push(e);return g.ev.length-1};
 
@@ -280,10 +305,11 @@ start(){const p=S.pre;
   if(p.day){const o=cloud[p.id];if(o&&o.by!==me)return nav('game',{g:p.id,pre:null});
     const g=cloud[p.id]={...p,start:Date.now(),pa:0,ev:[],final:false,by:me,epoch:(o?.epoch||0)+1};commit(g);nav('game',{g:g.id,pre:null})}
   else{S.games[p.id]={...p,start:Date.now(),ev:[]};S.draft={...DRAFT};nav('game',{g:p.id,pre:null})}
-  try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{}},
+  },
 take(){const g=G();g.by=me;g.epoch++;g.final=false;S.sheet=null;draw(1)},
 confirm(){G().final=true;S.sheet=null;draw(1)},
 async signin(){try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){if(!/popup-closed|cancelled-popup/.test(e.code))toast({'auth/configuration-not-found':'Google login is not turned on in Firebase yet','auth/operation-not-allowed':'Google login is not turned on in Firebase yet','auth/unauthorized-domain':'This web address is not allowed in Firebase yet','auth/popup-blocked':'Your browser blocked the login window'}[e.code]||'Login failed. Try again')}},
+async install(){const i=install;install=null;await i?.prompt();draw()},
 signout:()=>signOut(auth),
 async sample(){try{await setDoc(doc(collection(db,'leagueDays')),sample());toast('Sample league day added')}catch{toast('Could not add the league day')}},
 delday(){S.sheet={t:'delday'};draw(1)},
