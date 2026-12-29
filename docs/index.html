@@ -429,6 +429,9 @@ function excel(tabs){
 const fileLink=(id,l)=>id?`<a class="linkbtn" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}">${l}</a>`:'',seasonLink=()=>fileLink(drive?.season,'Open the season sheet');
 // The two tabs of a single game's file, for Google Sheets and for the Excel file.
 const gameTabs=g=>{const[,stat,lg]=gameRows(g),pick=(rows,c)=>rows.map(o=>c.map(x=>o[x]??'')),a=['Clock','Event','Team','Player','Assist','Blocked by'],b=['Team','Number','Player','Goals','Assists','Blocks'];
+  const team=o=>g.teams.findIndex(t=>t.name===o.Team);
+  // Team by team, best first: goals, then assists, then blocks.
+  stat.sort((x,y)=>team(x)-team(y)||y.Goals-x.Goals||y.Assists-x.Assists||y.Blocks-x.Blocks);
   return[['Game log',[[...a,...g.teams.map(t=>t.name)],...pick(lg,[...a,'Score 1','Score 2'])]],['Player stats',[b,...pick(stat,b)]]]};
 const gameTitle=g=>`${g.day?'league game':'custom game'} ${dmy(dayOf(g.day)?.date||isoDay(new Date(g.start)))} ${g.teams[0].name} vs ${g.teams[1].name}`;
 // A custom game gets a file of its own. Exporting it again updates the same file.
