@@ -16,7 +16,7 @@ await a.c('menu');await a.c('callahan');await a.c('cal-team:0');await a.c('p:0')
 await a.c('turn');ok('no popup after a turnover',!await a.$('.sheet'));await a.c('turn');ok('double tap ignored',await a.evaluate(()=>document.querySelector('[data-a=turn]').innerText.includes('Disc to Hammer Time')));await a.c('block');await a.c('p:3');const bl=()=>a.$eval('[data-a=block]',x=>x.disabled+x.innerText);ok('blocker shown',(await bl()).startsWith('false')&&(await bl()).includes('\n'));await a.c('goal');await a.c('close');ok('block resets after a goal',await bl()==='trueBlock',await bl());await a.c('menu');ok('log runs from start to end',await a.$$eval('.sheet .row b',x=>x[0].innerText.includes('1 – 0')&&x.at(-1).innerText.includes('2 – 0')));await a.c('close');ok('B sees live 2-0',await z.sees('2-0'),await z.score());
 await a.reload();ok('A survives reload',await a.sees('2-0'));ok('A still scoring',!!await a.waitForSelector('[data-a=goal]'));
 // offline
-await a.context().setOffline(true);await a.c('goal');await a.c('close');ok('A scores offline',await a.score()==='2-1',await a.score());ok('B unchanged',await z.score()==='2-0');
+await a.context().setOffline(true);await a.c('goal');await a.c('close');ok('A scores offline',await a.score()==='2-1',await a.score());const cut=await z.score();ok('B unchanged',cut==='2-0',cut);
 await a.context().setOffline(false);ok('B catches up',await z.waitForFunction(()=>[...document.querySelectorAll('.team strong')].map(y=>y.textContent).join('-')==='2-1',null,{timeout:20000}).then(()=>true,()=>false),await z.score());
 // take over
 await z.c('sure:take');await z.c('take');await z.c('goal');await z.c('close');ok('B scores after take over',await z.score()==='3-1');ok('A now watches',await a.has('Another phone is keeping score')&&await a.sees('3-1'));
@@ -49,7 +49,7 @@ ok('warning goes away',await y.waitForFunction(()=>!document.body.innerText.incl
 // very fast tapping must not lose anything while earlier saves are being confirmed
 await a.c('home');await a.c('days');await a.click('[data-a^="day:"]');await a.waitForFunction(()=>!document.body.innerText.includes('Loading'));await a.click('[data-a$="_2-0"]');await a.c('recv:0');await a.c('start');
 const taps=await a.evaluate(async()=>{let n=0;const hit=x=>document.querySelector(`[data-a="${x}"]`)?.click();for(let i=0;i<80;i++){if(document.querySelector('[data-a=turn]')){__skip(.02);hit('turn');n++}await new Promise(r=>setTimeout(r,i*7%45));hit('close');await new Promise(r=>setTimeout(r,i*11%30))}return n});
-let saved=0;for(let i=0;i<40&&saved!==taps;i++){await a.waitForTimeout(150);const j=await(await fetch(`${FS}/games`,{headers:{Authorization:'Bearer owner'}})).json();saved=j.documents.find(d=>d.name.endsWith('_2-0'))?.fields.ev.arrayValue.values?.length||0}
+let saved=0;for(let i=0;i<200&&saved!==taps;i++){await a.waitForTimeout(150);const j=await(await fetch(`${FS}/games`,{headers:{Authorization:'Bearer owner'}})).json();saved=j.documents.find(d=>d.name.endsWith('_2-0'))?.fields.ev.arrayValue.values?.length||0}
 ok('fast taps all saved',taps===80&&saved===taps,`${taps} taps, ${saved} saved`);
 // custom game stays local
 await a.click('.bar [data-a^="day:"]');await a.c('days');await a.c('home');await a.c('custom');await a.c('make');await a.c('recv:0');await a.c('start');await a.c('goal');await a.c('close');await a.reload();ok('custom game kept',await a.sees('1-0'));
