@@ -23,6 +23,11 @@ service cloud.firestore {
       allow read, write: if admin();
     }
 
+    // Which Google Sheets files the league uses. Holds file IDs, never passwords or tokens.
+    match /settings/{id} {
+      allow read, write: if admin();
+    }
+
     // Anyone can keep score, but only for games that are on a league day,
     // from one phone at a time, and not after the final score is confirmed.
     match /games/{id} {

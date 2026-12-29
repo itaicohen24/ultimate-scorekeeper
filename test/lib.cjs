@@ -5,7 +5,7 @@ const ok=(n,c,x='')=>{if(!c)bad++;console.log(c?'ok  ':'FAIL',n,c?'':x)};
 const srv=http.createServer((q,s)=>{const f=path.join(root,q.url==='/'?'index.html':q.url);if(!fs.existsSync(f))return s.writeHead(404).end();s.setHeader('content-type',{js:'text/javascript',html:'text/html',webmanifest:'application/manifest+json',png:'image/png',woff2:'font/woff2'}[f.split('.').pop()]||'text/plain');s.end(fs.readFileSync(f))}).listen(5055);
 const P='ultimate-scorekeeper-27751',FS=`http://localhost:8080/v1/projects/${P}/databases/(default)/documents`;
 module.exports=async run=>{try{const b=await chromium.launch();
-const phone=async n=>{const c=await b.newContext({viewport:{width:844,height:390}}),p=await c.newPage();p.setDefaultTimeout(8000);p.on('pageerror',e=>ok(n+' page error',false,e.message));
+const phone=async(n,opt={},before)=>{const c=await b.newContext({viewport:{width:844,height:390},...opt}),p=await c.newPage();await before?.(p);p.setDefaultTimeout(8000);p.on('pageerror',e=>ok(n+' page error',false,e.message));
   await p.addInitScript(()=>{const n=Date.now;let o=0;window.__skip=m=>o+=m*6e4;Date.now=()=>n()+o});
   await p.goto('http://localhost:5055/');p.c=a=>p.click(`[data-a="${a}"]`);p.has=t=>p.waitForFunction(t=>document.body.innerText.includes(t),t).then(()=>true,()=>false);
   p.score=()=>p.$$eval('.team strong',x=>x.map(y=>y.textContent).join('-'));p.sees=s=>p.waitForFunction(s=>[...document.querySelectorAll('.team strong')].map(y=>y.textContent).join('-')===s,s).then(()=>true,()=>false);

@@ -84,6 +84,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:7px 4px;text-align:right
 .sheet{max-width:1000px;max-height:97%;padding:12px 16px;gap:10px}.players button{min-height:56px}
 .btns{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}.btns [data-a=cal],.btns button:only-child{grid-column:auto;order:0}}
 .sheet{padding-bottom:12px}.players+.btns,.players+.two{position:sticky;bottom:-12px;background:var(--bg);padding-block:8px 12px;margin-bottom:-12px}.players+button{position:sticky;bottom:0;box-shadow:0 0 0 12px var(--bg)}
+.linkbtn{display:grid;place-items:center;min-height:48px;padding:10px 16px;border-radius:12px;background:var(--soft);color:inherit;font-weight:700;text-align:center;text-decoration:none}
 .rowx{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.slot{display:grid;grid-template-columns:62px minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center}.slot select{padding:8px 6px}
 .step{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;text-align:center;font-weight:700}.step button{padding:0;font-size:24px}
@@ -92,7 +93,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:7px 4px;text-align:right
 <div id="app" style="height:100%"></div><div id="toast" role="status"></div>
 <script type="module">
 import {initializeApp} from './sdk-13.5.1/firebase-app.js';
-import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged,connectAuthEmulator} from './sdk-13.5.1/firebase-auth.js';
+import {getAuth,GoogleAuthProvider,signInWithPopup,reauthenticateWithPopup,signOut,onAuthStateChanged,connectAuthEmulator} from './sdk-13.5.1/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,connectFirestoreEmulator,collection,doc,getDoc,getDocs,onSnapshot,query,where,setDoc,deleteDoc,writeBatch,serverTimestamp} from './sdk-13.5.1/firebase-firestore.js';
 
 // This config only names the project. Access is controlled by firestore.rules.
@@ -170,8 +171,9 @@ function watch(day){
 onSnapshot(collection(db,'leagueDays'),s=>{DAYS=s.docs.map(d=>({id:d.id,...d.data()})).filter(d=>d.teams&&d.rules&&d.rounds&&d.games).sort((a,b)=>a.date<b.date?1:-1);daysErr='';
   if(['days','day','admin'].includes(S.v)||(S.v==='game'&&!S.games[S.g]))draw()},
   ()=>{daysErr='League days could not be loaded.';if(S.v==='days')draw()});
-let TEAMS_=null,teamsErr='',stopTeams=null;
-onAuthStateChanged(auth,async u=>{user=u;role=null;stopTeams?.();stopTeams=TEAMS_=null;if(u)try{role=(await getDoc(doc(db,'admins',u.uid))).data()?.role||null}catch{role='?'}
+let stopDrive=null,TEAMS_=null,teamsErr='',stopTeams=null;
+onAuthStateChanged(auth,async u=>{user=u;role=null;stopTeams?.();stopTeams=TEAMS_=null;stopDrive?.();stopDrive=drive=null;token='';if(u)try{role=(await getDoc(doc(db,'admins',u.uid))).data()?.role||null}catch{role='?'}
+  if(isAdmin())stopDrive=onSnapshot(doc(db,'settings','drive'),d=>{drive=d.data()||{};if(S.v==='admin'&&!S.sheet)draw()},()=>{});
   if(isAdmin())stopTeams=onSnapshot(collection(db,'teams'),s=>{teamsErr='';TEAMS_=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));if(['admin','edit'].includes(S.v)&&!S.sheet)draw()},()=>{teamsErr='Saved teams could not be loaded. The access rules in Firebase may need the latest update.';if(S.v==='admin')draw()});
   if(['home','days','day','game','admin','team','edit'].includes(S.v))draw()});
 
@@ -231,6 +233,7 @@ admin(){if(!isAdmin())return gate();const ts=Object.entries(TEAMS_||{}).sort((a,
 return`<main class="page">${btn('home','Back','back')}<h1>Manage league</h1>
 <section class="list"><h2>League days</h2>${btn('new-day','New league day','go')}${(DAYS||[]).map(d=>'<div class="rowx">'+btn('edit-day:'+d.id,`<span><b>League day - ${esc(dmy(d.date))}</b><i>${d.teams.length} teams, ${Object.keys(d.games).length} game${Object.keys(d.games).length===1?'':'s'}</i></span><i>Edit</i>`,'row')+btn('delday:'+d.id,'Delete','',`aria-label="Delete league day ${esc(dmy(d.date))}"`)+'</div>').join('')}</section>
 <section class="list"><h2>Teams</h2>${teamsErr?`<p class="warn-note">${teamsErr}</p>`:''}${btn('new-team','Add a team','go')}${TEAMS_?ts.map(([id,t])=>btn('edit-team:'+id,`<span><b>${nm(t.name)}</b><i>${t.roster.length} players</i></span><i>Edit</i>`,'row')).join('')||'<p class="mute">No teams saved yet.</p>':teamsErr?'':'<p class="mute">Loading teams...</p>'}</section>
+${drivePanel()}
 <section class="list"><h2>Just trying things out?</h2>${btn('sample','Add a sample league day')}</section></main>`},
 team(){if(!isAdmin())return gate();const t=S.team;return`<main class="page">${btn('leave','Back','back')}<h1>${t.id?'Edit team':'New team'}</h1>
 <label for="t-name">Team name<input id="t-name" dir="auto" maxlength="60" data-in="team.name" value="${nm(t.name)}"></label>
@@ -251,7 +254,7 @@ ${started?'<p class="mute small">Games that already have a score are locked. Aut
 ${e.times.map((t,i)=>{const busy=[];return`<div class="list" style="margin-top:10px"><label for="e-t${i}" style="grid-template-columns:auto 130px;align-items:center;justify-content:space-between"><h3>Round ${i+1}</h3><input id="e-t${i}" type="time" data-in="edit.times.${i}" value="${esc(t)}"></label>
 ${Array.from({length:e.fields},(_,f)=>{const k=i+'-'+f,g=e.id&&cloud[e.id+'_'+k];return`<div class="slot"><span class="small">Field ${f+1}</span>${g?`<b style="grid-column:span 3">${nm(g.teams[0].name)} ${replay(g).s.join(' - ')} ${nm(g.teams[1].name)}</b>`:sel(k,'a')+'<span>v</span>'+sel(k,'b')}</div>`}).join('')}</div>`}).join('')}
 ${on.length?`<p class="small"><b>Games per team:</b> ${on.map(t=>`${nm(all[t].name)} ${count(t)}`).join(', ')}</p>`:''}</section>
-<section class="list"><h2>Rules</h2><div class="two">${n('target','Game to')}${n('half','Half time at')}${n('cap','Time cap (min)')}${n('hcap','Half-time cap (min)')}${n('hlen','Half time (min)')}${n('to','Timeouts per team')}<label for="r-per">Timeouts are<select id="r-per" data-in="edit.rules.per"><option value="game"${e.rules.per==='game'?' selected':''}>per game</option><option value="half"${e.rules.per==='half'?' selected':''}>per half</option></select></label></div><p class="small mute">Use 0 to turn off half time or a cap.</p><div id="cap-note">${capNote(e)}</div></section>
+<section class="list"><h2>Rules</h2><div class="two">${n('target','Game to')}${n('half','Half time at')}${n('cap','Time cap (min)')}${n('hcap','Half-time cap (min)')}${n('hlen','Half time (min)')}${n('to','Timeouts per team')}<label for="r-per">Timeouts are<select id="r-per" data-in="edit.rules.per"><option value="game"${e.rules.per==='game'?' selected':''}>per game</option><option value="half"${e.rules.per==='half'?' selected':''}>per half</option></select></label></div><p class="small mute">Use 0 to turn off half time or a cap.</p></section>
 ${btn('save-day','Save league day','go')}${e.id?btn('delday:'+e.id,'Delete league day','danger'):''}</main>`},
 custom(){const d=S.draft,f=(k,l,m='')=>`<label for="f-${k}">${l}<input id="f-${k}" dir="auto" value="${esc(d[k])}" ${m}></label>`,n=(k,l)=>f(k,l,'inputmode="numeric"'),a=(k,l)=>`<label for="f-${k}">${l}<textarea id="f-${k}" dir="auto" rows="5" placeholder="7 Maya&#10;12 Noam">${esc(d[k])}</textarea></label>`;
 return`<main class="page">${btn('home','Back','back')}<h1>New custom game</h1><div class="two">${f('a','Team 1')}${f('b','Team 2')}${a('ra','Team 1 players')}${a('rb','Team 2 players')}</div><p class="small mute">Players are optional. One per line, number first.</p>
@@ -273,14 +276,14 @@ ${g.teams.map((x,k)=>`<section><h2>${nm(x.name)}</h2><table><thead><tr><th>Playe
 <section class="list"><h2>Game log</h2>${log(g,r)}</section>${g.day&&isAdmin()?btn('delscore','Delete this score','danger'):''}</main>`}
 };
 const rules=R=>`<dl><dt>Game to</dt><dd>${R.target}</dd><dt>Half time at</dt><dd>${R.half?`${R.half}, for ${R.hlen} min`:'None'}</dd>${R.half?`<dt>Half-time cap</dt><dd>${R.hcap?R.hcap+' min':'None'}</dd>`:''}<dt>Time cap</dt><dd>${R.cap?R.cap+' min':'None'}</dd><dt>Timeouts</dt><dd>${R.to} per ${R.per}, ${R.tlen} sec</dd></dl>`;
-// The turnover that the Block button belongs to: the latest one, until play has moved on.
-const blockable=g=>{const i=g.ev.map(e=>e.t).lastIndexOf('turn'),n=g.ev.length-1-i;return i<0||n>1||g.ev[i+1]?.cal?-1:i};
+// The turnover that the Block button belongs to: the latest one, until someone scores.
+const blockable=g=>{const t=g.ev.map(e=>e.t),i=t.lastIndexOf('turn');return i<0||t.indexOf('goal',i)>0||t.length-1-i>1?-1:i};
 function stats(g,k){const rows=g.teams[k].roster.map(p=>[p.n,p.name,0,0,0]),x=['','Not on roster',0,0,0],add=(p,c)=>{if(p!=null)(p<0?x:rows[p])[c]++};
   for(const e of g.ev){if(e.t==='goal'&&e.k===k){add(e.p,2);add(e.a,3)}if(e.t==='turn'&&e.k!==k)add(e.p,4)}
   return x[2]+x[3]+x[4]||!rows.length?[...rows,x]:rows}
 function log(g,r){return g.ev.map((e,i)=>{const n=e.k==null?'':iso(g.teams[e.k].name),o=e.k==null?'':iso(g.teams[1-e.k].name);
   const [h,s]=e.t==='goal'?[`Goal, ${n} (${r.at[i].join(' – ')})`,e.cal?`${who(g,e.k,e.p)||'Scorer not recorded'}, Callahan`:`${who(g,e.k,e.p)||'Scorer not recorded'}${e.a!=null?', assist '+who(g,e.k,e.a):''}`]:e.t==='turn'?[`Turnover, ${n}`,e.p!=null?`Block by ${who(g,1-e.k,e.p)}, ${o}`:'No block recorded']:e.t==='to'?[`Timeout, ${n}`,'']:[{poss:'Possession switched',resume:'Second half started',end:'Game ended'}[e.t],''];
-  const b=`<span><b>${esc(h)}</b><i>${esc(s)}</i></span><i>${up(e.ms)}</i>`;return can(g)&&(e.t==='goal'||e.t==='turn')?btn('edit:'+i,b,'row'):`<div class="row">${b}</div>`}).reverse().join('')||'<p class="mute">Nothing recorded yet.</p>'}
+  const b=`<span><b>${esc(h)}</b><i>${esc(s)}</i></span><i>${up(e.ms)}</i>`;return can(g)&&(e.t==='goal'||e.t==='turn')?btn('edit:'+i,b,'row'):`<div class="row">${b}</div>`}).join('')||'<p class="mute">Nothing recorded yet.</p>'}
 
 /* ---------- league editor ---------- */
 const gate=()=>`<main class="page">${btn('home','Back','back')}<p class="mute">${'Log in as a league admin to see this page.'}</p></main>`;
@@ -310,15 +313,51 @@ function schedule(teams,rounds,fields,per){
   }
   return best;
 }
-// Warn when a game may still be running at the time the next round should start.
-const capNote=e=>{const m=e.times.map(t=>{const[h,i]=String(t).split(':').map(Number);return h*60+i}),gap=Math.min(...m.slice(1).map((x,i)=>x-m[i]).filter(x=>x>0)),cap=parseInt(e.rules.cap)||0;
-  return gap<Infinity&&(!cap||cap>=gap)?`<p class="warn-note">Rounds start ${gap} minutes apart, but ${cap?`the time cap is ${cap} minutes`:'there is no time cap'}. Games may run into the next round.</p>`:''};
+function saveTeams(list){
+  const b=writeBatch(db),today=isoDay(new Date()),by={};
+  const ids=list.map(({id,name,roster})=>{const ref=id?doc(db,'teams',id):doc(collection(db,'teams'));b.set(ref,{name,roster});by[ref.id]={tid:ref.id,name,roster};return ref.id});
+  // Upcoming league days hold a copy of each team, so refresh those too.
+  for(const d of DAYS||[])if(d.date>=today&&d.teams.some(x=>by[x.tid]))b.update(doc(db,'leagueDays',d.id),{teams:d.teams.map(x=>by[x.tid]||x)});
+  online(b.commit(),'Not saved. Check that you are logged in as an admin');return ids;
+}
+
+/* ---------- Google Sheets ---------- */
+// The drive.file permission covers only files this app creates, never the rest of the Drive.
+// The access token lasts about an hour and is kept in memory only.
+const SCOPE='https://www.googleapis.com/auth/drive.file';
+let token='',tokenEnd=0,drive=null,busy='',imp=null;
+async function getToken(){
+  if(token&&Date.now()<tokenEnd)return token;
+  const p=new GoogleAuthProvider();p.addScope(SCOPE);p.setCustomParameters({login_hint:user.email||''});
+  token=GoogleAuthProvider.credentialFromResult(await reauthenticateWithPopup(user,p))?.accessToken||'';tokenEnd=Date.now()+50*M;
+  if(!token)throw{say:'Google did not give access. Try again'};return token;
+}
+async function sheets(path,body){
+  const t=await getToken(),res=await fetch('https://sheets.googleapis.com/v4/spreadsheets'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+t,...(body?{'Content-Type':'application/json'}:{})},body:body&&JSON.stringify(body)});
+  if(res.ok)return res.json();
+  const e=JSON.stringify(await res.json().catch(()=>({})));token='';
+  throw{say:/SERVICE_DISABLED|has not been used/.test(e)?'The Google Sheets API is not turned on for this project yet':/SCOPE_INSUFFICIENT|insufficient authentication/i.test(e)?'Google Drive access was not allowed. Try again and tick the Drive box'
+    :res.status===404?'The roster file was not found. It may be deleted, or belong to another Google account':res.status===401?'The Google connection ran out. Try again':`Google Sheets answered with an error (${res.status})`};
+}
+async function withDrive(what,job){
+  if(busy)return;busy=what;draw();
+  try{await job()}catch(e){const c=e?.code||'';if(!/popup-closed|cancelled-popup/.test(c))toast(e?.say||{'auth/user-mismatch':'Choose the same Google account you are logged in with','auth/popup-blocked':'Your browser blocked the Google window'}[c]||'Could not reach Google. Try again')}
+  busy='';if(S.v==='admin')draw();
+}
+const rosterFile=()=>({properties:{title:'Ultimate scorekeeper - rosters'},sheets:(Object.values(TEAMS_||{}).length?Object.values(TEAMS_).sort((a,b)=>a.name.localeCompare(b.name)):[{name:'Team 1',roster:[]}]).map(t=>({
+  properties:{title:t.name,rightToLeft:true,gridProperties:{frozenRowCount:1}},
+  data:[{columnMetadata:[{pixelSize:80},{pixelSize:240}],rowData:[{values:['מספר','שם מלא'].map(x=>({userEnteredValue:{stringValue:x},userEnteredFormat:{textFormat:{bold:true}}}))},
+    ...t.roster.map(p=>({values:[p.n?{userEnteredValue:{numberValue:+p.n}}:{},{userEnteredValue:{stringValue:p.name}}]}))]}]}))});
+const drivePanel=()=>`<section class="list"><h2>Google Drive</h2>${busy?`<p class="mute">${busy}</p>`:drive?.rosters?`<p>Rosters come from one Google Sheets file: a tab for each team, numbers in column A and full names in column B.</p>
+<a class="linkbtn" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(drive.rosters)}">Open the roster file</a>${btn('import','Import rosters from the file','go')}${btn('new-file-ask','Start a new roster file','danger')}`
+:`<p>The app can create a roster file in your Google Drive, with a tab for each saved team. You edit it in Google Sheets and import the changes here. The app can only see files it creates.</p>${btn('new-file','Create roster file in Google Drive','go')}`}</section>`;
 const ask=(q,p,b,act)=>{S.sheet={t:'ask',q,p,b,act};draw(1)};
 const online=(p,bad)=>p.catch(()=>toast(bad));
 
 /* ---------- sheets ---------- */
 function sheet(){const s=S.sheet,g=G();if(!s)return'';
 if(s.t==='ask')return`<div class="shade"><div class="sheet" role="dialog" aria-modal="true"><h2 tabindex="-1">${esc(s.q)}</h2><p>${esc(s.p)}</p><div class="two">${btn(s.act,esc(s.b),'go')}${btn('close','Cancel')}</div></div></div>`;
+if(s.t==='import'&&imp)return`<div class="shade"><div class="sheet" role="dialog" aria-modal="true"><h2 tabindex="-1">Import rosters</h2><div class="list">${imp.map(t=>`<div class="row"><span><b>${nm(t.name)}</b><i>${t.roster.length} player${t.roster.length===1?'':'s'}${t.dup?`. Same number used twice: ${esc(t.dup)}`:''}</i></span><i>${t.same?'No change':t.id?'Updated':'New team'}</i></div>`).join('')}</div><p class="small mute">Teams that are not in the file stay as they are. Today's and future league days are updated too, except games that have started.</p>${imp.some(t=>!t.same)?btn('import-yes','Import','go')+btn('close','Cancel'):btn('close','Nothing to import','tag')}</div></div>`;
 if(!g)return'';if(!can(g)&&!['menu','sure'].includes(s.t)||s.i!=null&&!g.ev[s.i]){S.sheet=null;return''}const e=g.ev[s.i],r=replay(g),isLast=s.i===g.ev.length-1;
 const grid=(k,cur,skip)=>`<div class="players ${g.teams[k].roster.length>12?'many':''}">${g.teams[k].roster.map((p,i)=>i===skip?'':btn('p:'+i,`<b>${esc(p.n)}</b>${nm(p.name)}`,'',`aria-pressed="${cur===i}"`)).join('')}${btn('p:-1','Not on roster','',`aria-pressed="${cur===-1}"`)}</div>`;
 let h='';
@@ -404,14 +443,21 @@ admin:()=>nav('admin'),
 'edit-team'(id){const t=TEAMS_[id];nav('team',{from:'admin',team:{id,name:t.name,list:t.roster.map(p=>(p.n+'\t'+p.name).trim()).join('\n')}});S.clean=JSON.stringify(S.team)},
 'save-team'(){const t=S.team,name=t.name.trim(),roster=parse(t.list);if(!name)return toast('Give the team a name');
   if(Object.entries(TEAMS_||{}).some(([i,x])=>i!==t.id&&x.name.toLowerCase()===name.toLowerCase()))return toast('There is already a team with this name');
-  const ref=t.id?doc(db,'teams',t.id):doc(collection(db,'teams')),b=writeBatch(db),today=isoDay(new Date());b.set(ref,{name,roster});
-  // Upcoming league days hold a copy of each team, so refresh those too.
-  if(t.id)for(const d of DAYS||[])if(d.date>=today&&d.teams.some(x=>x.tid===t.id))b.update(doc(db,'leagueDays',d.id),{teams:d.teams.map(x=>x.tid===t.id?{tid:t.id,name,roster}:x)});
-  online(b.commit(),'Not saved. Check that you are logged in as an admin');
-  if(S.from==='edit'&&S.edit){if(!S.edit.teams.includes(ref.id))S.edit.teams.push(ref.id);nav('edit')}else nav('admin');toast('Team saved')},
+  const[id]=saveTeams([{id:t.id,name,roster}]);
+  if(S.from==='edit'&&S.edit){if(!S.edit.teams.includes(id))S.edit.teams.push(id);nav('edit')}else nav('admin');toast('Team saved')},
+'new-file-ask'(){ask('Start a new roster file?','The app will use the new file from now on. The old file stays in your Google Drive.','Create new file','new-file')},
+'new-file'(){S.sheet=null;return withDrive('Creating the roster file...',async()=>{const f=await sheets('?fields=spreadsheetId',rosterFile());
+  try{await setDoc(doc(db,'settings','drive'),{rosters:f.spreadsheetId},{merge:true})}catch{throw{say:'The file was created, but the app could not remember it. Publish the new access rules and try again'}}toast('Roster file created in your Google Drive')})},
+import(){return withDrive('Reading the roster file...',async()=>{const id='/'+encodeURIComponent(drive.rosters),f=await sheets(id+'?fields=sheets.properties(title,sheetType)'),
+    tabs=f.sheets.map(x=>x.properties).filter(x=>!x.sheetType||x.sheetType==='GRID').map(x=>x.title),
+    v=await sheets(id+'/values:batchGet?'+tabs.map(t=>'ranges='+encodeURIComponent(`'${t.replace(/'/g,"''")}'!A1:B200`)).join('&'));
+  imp=tabs.map((t,i)=>{const name=t.trim(),roster=parse((v.valueRanges[i].values||[]).map(c=>c.map(x=>String(x).replace(/[\t\n,;]+/g,' ')).join('\t')).join('\n')),old=Object.entries(TEAMS_||{}).find(([,x])=>x.name.trim().toLowerCase()===name.toLowerCase()),
+    ns=roster.map(p=>p.n).filter(Boolean);return{id:old?.[0]||'',name,roster,dup:[...new Set(ns.filter((n,j)=>ns.indexOf(n)!==j))].join(', '),same:!!old&&old[1].name===name&&JSON.stringify(old[1].roster.map(p=>[p.n,p.name]))===JSON.stringify(roster.map(p=>[p.n,p.name]))}}).filter(t=>t.roster.length);
+  if(!imp.length)throw{say:'There are no players in the roster file yet'};S.sheet={t:'import'}})},
+'import-yes'(){const l=imp.filter(t=>!t.same);S.sheet=null;saveTeams(l.map(({id,name,roster})=>({id,name,roster})));imp=null;draw();toast(`${l.length} team${l.length===1?'':'s'} imported`)},
 'del-team'(){ask('Delete this team?','It disappears from your saved teams. League days that already use it keep their copy.','Delete team','del-team-yes')},
 'del-team-yes'(){online(deleteDoc(doc(db,'teams',S.team.id)),'Could not delete the team');nav('admin')},
-'new-day'(){const last=(DAYS||[]).find(d=>d.teams.some(t=>TEAMS_?.[t.tid])),today=isoDay(new Date());let date=today;
+'new-day'(){const last=(DAYS||[]).find(d=>d.teams.some(t=>t.tid&&!t.tid.startsWith('copy'))),today=isoDay(new Date());let date=today;
   if(last){const[y,m,d]=last.date.split('-').map(Number),n=isoDay(new Date(y,m-1,d+7));if(n>today)date=n}
   nav('edit',{edit:{id:'',date,teams:last?last.teams.map(t=>t.tid).filter(t=>TEAMS_?.[t]):[],note:'',times:last?[...last.rounds]:['08:00','09:20','10:40','12:00'],fields:last?fieldsOf(last):4,slots:{},per:3,rules:{...(last?.rules||WFDF)}}});S.cleanDay=JSON.stringify(S.edit);save()},
 'edit-day'(id){const d=dayOf(id);if(!d)return;watch(id);nav('edit',{day:id,edit:{id,date:d.date,note:d.note||'',teams:d.teams.map(tid),times:[...d.rounds],fields:fieldsOf(d),per:3,rules:{...d.rules},
@@ -468,7 +514,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&
 document.addEventListener('keydown',e=>{if(!S.sheet)return;if(e.key==='Escape')A.close();
   if(e.key==='Tab'){const f=[...document.querySelectorAll('.sheet button:not(:disabled)')],i=f.indexOf(document.activeElement);if(e.shiftKey?i<=0:i===f.length-1){e.preventDefault();f.at(e.shiftKey?-1:0).focus()}}});
 document.addEventListener('input',e=>{const p=e.target.dataset.in;
-  if(p){const path=p.split('.'),last=path.pop();let o=S;for(const x of path)o=o[x]??={};o[last]=e.target.value;if('re'in e.target.dataset)draw();else save();if(S.v==='edit'&&$('#cap-note'))$('#cap-note').innerHTML=capNote(S.edit);if(p==='team.list')$('#preview').innerHTML=preview(e.target.value);return}
+  if(p){const path=p.split('.'),last=path.pop();let o=S;for(const x of path)o=o[x]??={};o[last]=e.target.value;if('re'in e.target.dataset)draw();else save();if(p==='team.list')$('#preview').innerHTML=preview(e.target.value);return}
   if(e.target.id.startsWith('f-')){S.draft[e.target.id.slice(2)]=e.target.value;save()}});
 try{const d=JSON.parse(localStorage.getItem(KEY));if(d?.games)S=d}catch{}
 if((S.v==='setup'&&!S.pre)||(S.v==='edit'&&!S.edit)||(S.v==='team'&&!S.team))S.v='home';

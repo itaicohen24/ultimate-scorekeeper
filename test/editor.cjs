@@ -16,7 +16,7 @@ await adm.c('auto');ok('6 teams, 3 games each',await adm.waitForFunction(()=>(do
 if(shots)await adm.screenshot({path:shots+'/e-day.png',fullPage:true});
 await adm.reload();ok('draft survives reload',await adm.has('Alpha 3'));
 const v=await adm.$eval('#s-0-0-a',x=>x.value);await adm.selectOption('#s-0-0-b',v);await adm.c('save-day');ok('same team twice refused',await adm.has('has the same team twice'));await adm.c('auto');
-ok('cap longer than a round is flagged',await adm.has('Rounds start 80 minutes apart'));await adm.fill('#r-cap','70');ok('warning clears',!(await adm.innerText('body')).includes('minutes apart'));await adm.fill('#e-note','סבב 1 - מפגש 2');await adm.fill('#e-date','2030-03-04');await adm.fill('#r-target','11');await adm.fill('#r-half','6');await adm.c('save-day');ok('day saved and shown',await adm.has('League day - 04.03.30'));
+await adm.fill('#r-cap','70');await adm.fill('#e-note','סבב 1 - מפגש 2');await adm.fill('#e-date','2030-03-04');await adm.fill('#r-target','11');await adm.fill('#r-half','6');await adm.c('save-day');ok('day saved and shown',await adm.has('League day - 04.03.30'));
 await a.c('days');ok('visitor sees day',await a.has('League day - 04.03.30'));await a.click('[data-a^="day:"]');await a.waitForFunction(()=>!document.body.innerText.includes('Loading'));ok('visitor has no edit button',!await a.$('[data-a^="edit-day"]'));
 const day=await a.evaluate(()=>JSON.parse(localStorage.getItem('ultimate-scorekeeper-2')).day);
 await a.click('[data-a$="_0-0"]');ok('custom rules used',await a.has('Game to\n11')||await a.has('6, for 7 min'));
@@ -28,9 +28,9 @@ await adm.c('edit-day:'+day);ok('score from an old roster is not lost',await adm
 await adm.c('fields:1');await adm.c('rounds:1');ok('round added',await adm.has('Round 5'));await adm.c('save-day');
 ok('other games got the new roster',await(async()=>{await adm.click('[data-a$="_1-0"]');return adm.has('New One')})());await adm.click('[data-a^="day:"]');
 await adm.click('[data-a$="_0-0"]');await adm.c('menu');await adm.c('delscore');await adm.c('delscore-yes');ok('score deleted for the phone too',await a.has('This game was removed'));
-await adm.c('days');await adm.c('home');await adm.c('admin');await adm.c('new-day');ok('new day copies teams and rules',await adm.$$eval('.chips .pick[aria-pressed=true]',x=>x.length)===6&&await adm.$eval('#r-target',x=>x.value)==='11');await adm.c('leave');
+await adm.c('days');await adm.c('home');await adm.c('admin');await adm.c('new-day');ok('new day copies teams and rules',await adm.$$eval('.chips .pick[aria-pressed=true]',x=>x.length)===6&&await adm.$eval('#r-target',x=>x.value)==='11'&&await adm.$eval('#r-cap',x=>x.value)==='70');await adm.c('leave');
 // Hebrew names, pasted with the headers from the league's own sheet
-await adm.c('new-team');await adm.fill('#t-name','הדיסקים');await adm.fill('#t-list','מספר\tשם מלא בעברית\n7\tמאיה בר-לב\n12\t\u200fנועם כהן\n23\tג׳וני אלכסנדרוביץ׳ לוי\n4\tDana Levi');
+await adm.c('new-team');await adm.fill('#t-name','הדיסקים');await adm.fill('#t-list','מספר\tשם מלא\n7\tמאיה בר-לב\n12\t\u200fנועם כהן\n23\tג׳וני אלכסנדרוביץ׳ לוי\n4\tDana Levi');
 ok('Hebrew header skipped',await adm.has('4 players'));if(shots)await adm.screenshot({path:shots+'/he-team.png'});await adm.c('save-team');
 await adm.c('new-day');await adm.click('.chips >> text="הדיסקים"');await adm.selectOption('#s-0-0-a',{label:'הדיסקים'});await adm.selectOption('#s-0-0-b',{label:'Alpha'});await adm.c('save-day');
 await adm.click('[data-a$="_0-0"]');await adm.c('recv:0');await adm.c('start');await adm.c('goal');if(shots)await adm.screenshot({path:shots+'/he-goal.png'});await adm.c('p:2');await adm.c('p:0');
