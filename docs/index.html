@@ -276,7 +276,7 @@ summary(){const g=G(),r=replay(g),w=r.s[0]===r.s[1]?'Tied game':nm(g.teams[r.s[0
 return`<main class="page">${btn(g.day?'day:'+g.day:'home','Back','back')}<div><h1>${w}</h1><p class="mute">${esc(g.label)}, final after ${up(ms(g))}</p></div>
 <div class="two">${g.teams.map((x,i)=>`<div class="team ${r.s[i]>r.s[1-i]?'on':''}" style="min-height:160px"><span>${nm(x.name)}</span><strong>${r.s[i]}</strong><small>${r.turns[i]} turnover${r.turns[i]===1?"":"s"}</small></div>`).join('')}</div>
 ${g.day?`<p class="mute">${g.final?'Final score confirmed.':'Not confirmed yet.'}${pending?' Saved on this phone, waiting for signal.':''}</p>`:''}
-${g.day&&can(g)?btn('sure:confirm','Confirm final score','go'):''}<div class="two">${btn('copy','Copy stats for a spreadsheet')}${!g.day&&isAdmin()?btn('export-game',busy||(g.sheet?'Export again':'Export to Google Sheets'),'',busy?'disabled':'')+(busy?'':fileLink(g.sheet,'Open the exported file')):''}${can(g)?btn('undo','Undo and keep playing'):g.final?isAdmin()?btn('take','Reopen game'):'':btn('sure:take','Take over scoring')}</div>
+${g.day&&can(g)?btn('sure:confirm','Confirm final score','go'):''}<div class="two">${btn('file','Save stats file')}${!g.day&&isAdmin()?btn('export-game',busy||(g.sheet?'Export again':'Export to Google Sheets'),'',busy?'disabled':'')+(busy?'':fileLink(g.sheet,'Open the exported file')):''}${can(g)?btn('undo','Undo and keep playing'):g.final?isAdmin()?btn('take','Reopen game'):'':btn('sure:take','Take over scoring')}</div>
 ${g.teams.map((x,k)=>`<section><h2>${nm(x.name)}</h2><table><thead><tr><th>Player</th><th>Goals</th><th>Assists</th><th>Blocks</th></tr></thead><tbody>${stats(g,k).map(p=>`<tr><td>${esc(p[0])} ${nm(p[1])}</td><td>${p[2]}</td><td>${p[3]}</td><td>${p[4]}</td></tr>`).join('')}</tbody></table></section>`).join('')}
 <section class="list"><h2>Game log</h2>${log(g,r)}</section>${g.day&&isAdmin()?btn('delscore','Delete this score','danger'):''}</main>`}
 };
@@ -407,23 +407,43 @@ async function exportGames(games,isOld,fresh){
 }
 const runExport=(games,isOld,done,again,fresh)=>withDrive('Exporting...',async()=>{try{await exportGames(games,isOld,fresh)}catch(e){if(!e?.gone)throw e;
   return ask('Create a new season sheet?','The current one was not found. It may be deleted, or belong to another Google account.','Create new sheet',again)}toast(done)});
+/* ---------- Excel file on the phone ---------- */
+// An .xlsx file is a zip of small XML files. This writes one without compression, so no library is needed.
+function zip(files){
+  const enc=new TextEncoder(),tab=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0}),crc=b=>{let c=~0;for(const x of b)c=tab[(c^x)&255]^(c>>>8);return~c>>>0};
+  const le=(...v)=>new Uint8Array(v.flatMap(([n,size])=>Array.from({length:size},(_,i)=>(n>>>(8*i))&255))),out=[],dir=[];let at=0,dirSize=0;
+  for(const[name,text]of files){const n=enc.encode(name),d=enc.encode(text),head=[[20,2],[0x800,2],[0,2],[0,2],[0x21,2],[crc(d),4],[d.length,4],[d.length,4],[n.length,2],[0,2]],l=le([0x04034b50,4],...head),c=le([0x02014b50,4],[20,2],...head,[0,2],[0,2],[0,2],[0,4],[at,4]);
+    out.push(l,n,d);dir.push(c,n);at+=l.length+n.length+d.length;dirSize+=c.length+n.length}
+  return[...out,...dir,le([0x06054b50,4],[0,2],[0,2],[files.length,2],[files.length,2],[dirSize,4],[at,4],[0,2])];
+}
+function excel(tabs){
+  const x=v=>String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]),X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',NS='http://schemas.openxmlformats.org/',R=NS+'officeDocument/2006/relationships',S='xmlns="'+NS+'spreadsheetml/2006/main"',T='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+  const sheet=rows=>`${X}<worksheet ${S}><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${rows[0].map((_,i)=>`<col min="${i+1}" max="${i+1}" width="${Math.min(40,Math.max(...rows.map(v=>String(v[i]).length))+3)}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.map((v,n)=>`<row r="${n+1}">${v.map((c,i)=>{const at=`r="${letter(i)}${n+1}"${n?'':' s="1"'}`;return c===''?'':typeof c==='number'?`<c ${at}><v>${c}</v></c>`:`<c ${at} t="inlineStr"><is><t xml:space="preserve">${x(c)}</t></is></c>`}).join('')}</row>`).join('')}</sheetData></worksheet>`;
+  return zip([['[Content_Types].xml',`${X}<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/>${tabs.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="${T}worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels',`${X}<Relationships xmlns="${NS}package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml',`${X}<workbook ${S} xmlns:r="${R}"><sheets>${tabs.map(([t],i)=>`<sheet name="${x(t)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels',`${X}<Relationships xmlns="${NS}package/2006/relationships">${tabs.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${R}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${tabs.length+1}" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml',`${X}<styleSheet ${S}><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf fontId="0"/><xf fontId="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ...tabs.map(([,rows],i)=>[`xl/worksheets/sheet${i+1}.xml`,sheet(rows)])]);
+}
 const fileLink=(id,l)=>id?`<a class="linkbtn" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}">${l}</a>`:'',seasonLink=()=>fileLink(drive?.season,'Open the season sheet');
+// The two tabs of a single game's file, for Google Sheets and for the Excel file.
+const gameTabs=g=>{const[,stat,lg]=gameRows(g),pick=(rows,c)=>rows.map(o=>c.map(x=>o[x]??'')),a=['Clock','Event','Team','Player','Assist','Blocked by'],b=['Team','Number','Player','Goals','Assists','Blocks'];
+  return[['Game log',[[...a,...g.teams.map(t=>t.name)],...pick(lg,[...a,'Score 1','Score 2'])]],['Player stats',[b,...pick(stat,b)]]]};
+const gameTitle=g=>`${g.day?'league game':'custom game'} ${dmy(dayOf(g.day)?.date||isoDay(new Date(g.start)))} ${g.teams[0].name} vs ${g.teams[1].name}`;
 // A custom game gets a file of its own. Exporting it again updates the same file.
 async function exportCustom(g){
-  const [a,b]=g.teams.map(t=>t.name),[,stat,lg]=gameRows(g),tabs=[
-    ['Game log',[['Clock','Event','Team','Player','Assist','Blocked by',a,b],...lg.map(o=>['Clock','Event','Team','Player','Assist','Blocked by','Score 1','Score 2'].map(c=>o[c]))]],
-    ['Player stats',[['Team','Number','Player','Goals','Assists','Blocks'],...stat.map(o=>['Team','Number','Player','Goals','Assists','Blocks'].map(c=>o[c]))]]]
-    .map(([title,rows],i)=>({id:i+1,title,rows:rows.map((v,n)=>({values:v.map(x=>n?cell(x):{...cell(x),userEnteredFormat:{textFormat:{bold:true}}})}))}));
+  const tabs=gameTabs(g).map(([title,rows],i)=>({id:i+1,title,rows:rows.map((v,n)=>({values:v.map(x=>n?cell(x):{...cell(x),userEnteredFormat:{textFormat:{bold:true}}})}))}));
   let id=g.sheet||'';
   if(id)try{if((await google(`${FILES}/${encodeURIComponent(id)}?fields=trashed`)).trashed)id=''}catch(e){if(e.status!==404)throw e;id=''}
   if(id)return sheets('/'+encodeURIComponent(id)+':batchUpdate',{requests:tabs.map(t=>({updateCells:{range:{sheetId:t.id},rows:t.rows,fields:'userEnteredValue,userEnteredFormat.textFormat.bold'}}))});
-  g.sheet=(await sheets('?fields=spreadsheetId',{properties:{title:`custom game ${dmy(isoDay(new Date(g.start)))} ${a} vs ${b}`,locale:'en_US'},sheets:tabs.map(t=>({properties:{sheetId:t.id,title:t.title,gridProperties:{frozenRowCount:1}},data:[{rowData:t.rows}]}))})).spreadsheetId;
+  g.sheet=(await sheets('?fields=spreadsheetId',{properties:{title:gameTitle(g),locale:'en_US'},sheets:tabs.map(t=>({properties:{sheetId:t.id,title:t.title,gridProperties:{frozenRowCount:1}},data:[{rowData:t.rows}]}))})).spreadsheetId;
   save();await toFolder(g.sheet).catch(()=>{});
 }
 // Saved teams for custom games. Without a login they come from the league days, which everyone can read.
 const known=()=>{const m=new Map();for(const t of TEAMS_?Object.values(TEAMS_):(DAYS||[]).flatMap(d=>d.teams))if(!m.has(t.name))m.set(t.name,t);return[...m.values()].sort((a,b)=>a.name.localeCompare(b.name))};
 
-const drivePanel=()=>`<section class="list"><h2>Google Drive</h2>${busy?`<p class="mute">${busy}</p>`:drive?.rosters?`<p>Rosters come from one Google Sheets file: a tab for each team, numbers in column A and full names in column B.</p>
+const drivePanel=()=>`<section class="list"><h2>Google Drive</h2>${busy||!drive?`<p class="mute">${busy||'Loading...'}</p>`:drive.rosters?`<p>Rosters come from one Google Sheets file: a tab for each team, numbers in column A and full names in column B.</p>
 <a class="linkbtn" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(drive.rosters)}">Open the roster file</a>${btn('import','Import rosters from the file','go')}${drive.inFolder===drive.rosters?'':btn('to-folder','Move the file into an "Ultimate scorekeeper" folder')}${btn('new-file-ask','Start a new roster file','danger')}`
 :`<p>The app can create a roster file in your Google Drive, with a tab for each saved team. You edit it in Google Sheets and import the changes here. The app can only see files it creates.</p>${btn('new-file','Create roster file in Google Drive','go')}`}
 ${drive?.season&&!busy?`<p>League days are exported to the season sheet.</p>${seasonLink()}${btn('new-season-ask','Start a new season sheet','danger')}`:''}</section>`;
@@ -610,8 +630,10 @@ poss(){push({t:'poss'});S.sheet=null;draw()},
 sure(w){S.sheet={t:'sure',w};draw(1)},
 end(){push({t:'end'});S.sheet=null;draw(1)},
 del(){const g=G();if(g.day)return nav('setup',{pre:tmpl(g.id)});delete S.games[g.id];nav('home',{g:null})},
-async copy(){const g=G(),q=x=>/^[=+@-]/.test(x)?"'"+x:String(x).replace(/\s+/g,' '),T=[['Team','Number','Player','Goals','Assists','Blocks'],...g.teams.flatMap((t,k)=>stats(g,k).map(p=>[t.name,...p]))].map(r=>r.map(q).join('\t')).join('\n');
-  try{await navigator.clipboard.writeText(T);toast('Copied. Paste it into Excel or Google Sheets')}catch{toast('Copying is blocked in this browser')}}
+async file(){const g=G(),f=new File(excel(gameTabs(g)),gameTitle(g).replace(/[\\/:*?"<>|]+/g,' ').trim()+'.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  // Phones that can share files (iPhone) get the share menu: save to Files, or send it to someone.
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]}))try{return await navigator.share({files:[f]})}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);toast('Stats file saved to your downloads')}
 };
 const WRITES=['goal','turn','p','clear','to','undo','resume','pause','poss','end','take','confirm'];
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled){const[a,x]=b.dataset.a.split(/:(.*)/s),g=S.v==='game'&&G(),w=WRITES.includes(a)&&!(a==='to'&&x==null);
