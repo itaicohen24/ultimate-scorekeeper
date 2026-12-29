@@ -18,6 +18,11 @@ service cloud.firestore {
       allow write: if admin();
     }
 
+    // Saved teams, used by admins to build league days.
+    match /teams/{team} {
+      allow read, write: if admin();
+    }
+
     // Anyone can keep score, but only for games that are on a league day,
     // from one phone at a time, and not after the final score is confirmed.
     match /games/{id} {
@@ -31,10 +36,11 @@ service cloud.firestore {
           && next().final is bool && next().by is string && next().by.size() <= 40
           && next().epoch is int && next().updated == request.time;
       }
-      function matchesDay() {
-        let d = get(/databases/$(db)/documents/leagueDays/$(next().day)).data;
-        let m = d.games[next().k];
-        return next().rules == d.rules && next().teams == [d.teams[m.a], d.teams[m.b]];
+      // Teams are not compared with the league day: a phone without signal may
+      // have started the game before an admin changed a roster.
+      function onSchedule() {
+        return next().k in get(/databases/$(db)/documents/leagueDays/$(next().day)).data.games
+          && next().teams is list && next().teams.size() == 2 && next().rules is map;
       }
       function sameSetup() { return next().teams == old().teams && next().rules == old().rules; }
       // A phone that was taken over has an old epoch, so its late writes are refused.
@@ -42,8 +48,8 @@ service cloud.firestore {
       function takeOver() { return next().epoch == old().epoch + 1; }
 
       allow read: if true;
-      allow create: if shape() && next().epoch == 1 && matchesDay();
-      allow update: if shape() && (samePhone() || takeOver()) && (sameSetup() || matchesDay())
+      allow create: if shape() && next().epoch == 1 && onSchedule();
+      allow update: if shape() && (samePhone() || takeOver()) && (sameSetup() || (takeOver() && onSchedule()))
                     && (old().final == false || admin());
       allow delete: if admin();
     }
