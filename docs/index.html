@@ -105,6 +105,8 @@ const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 // Names can be Hebrew inside English sentences. nm() is for HTML, iso() for plain text:
 // both stop a name from reordering the numbers and words around it.
+// An earlier version could save these markers into team names, so remove them wherever names come in.
+const plain=s=>String(s).replace(/<\/?bdi>/gi,'').trim(),fixNames=ts=>ts.map(t=>({...t,name:plain(t.name)}));
 const nm=s=>`<bdi>${esc(s)}</bdi>`,iso=s=>'\u2068'+s+'\u2069';
 const M=60000,KEY='ultimate-scorekeeper-2';
 // WFDF Rules of Ultimate 2025-2028, Appendix v2.0
@@ -140,7 +142,7 @@ function clean(id,d){
   const ev=d.ev.filter(e=>e&&['goal','turn','to','poss','resume','end'].includes(e.t)&&Number.isFinite(e.ms)&&(!['goal','turn','to'].includes(e.t)||e.k===0||e.k===1))
     .map(e=>{const o={t:e.t,ms:e.ms};if('k'in e)o.k=e.k;if(e.t==='goal'){o.p=pl(e.k,e.p);o.a=pl(e.k,e.a);if(e.cal)o.cal=1}if(e.t==='turn')o.p=pl(1-e.k,e.p);return o});
   const num=k=>Number.isFinite(d.rules[k])&&d.rules[k]>=0?d.rules[k]:WFDF[k];
-  const teams=[0,1].map(i=>({...d.teams[i],name:String(d.teams[i].name),roster:d.teams[i].roster.map(p=>({n:String(p.n),name:String(p.name)}))}));
+  const teams=[0,1].map(i=>({...d.teams[i],name:plain(d.teams[i].name),roster:d.teams[i].roster.map(p=>({n:String(p.n),name:String(p.name)}))}));
   const rules={...Object.fromEntries(['target','half','cap','hcap','hlen','to','tlen'].map(k=>[k,num(k)])),per:d.rules.per==='half'?'half':'game'};
   return{id,label:label(d.day,d.k),day:d.day,k:d.k,teams,rules,recv:d.recv,start:d.start,pa:d.pa,ev,final:d.final,by:d.by,epoch:d.epoch};
 }
@@ -168,13 +170,13 @@ function watch(day){
     if((first&&!['admin','team','edit'].includes(S.v))||(S.v==='edit'&&(first||before!==JSON.stringify(Object.values(cloud).map(sig))))||(S.v==='day'&&(p0!==pending||before!==JSON.stringify(Object.values(cloud).map(sig))))||(S.v==='game'&&(was!==sig(G())||p0!==pending&&!S.sheet&&G()&&replay(G()).phase==='over')))draw();
   },()=>{watching='';toast('Could not load the games')});
 }
-onSnapshot(collection(db,'leagueDays'),s=>{DAYS=s.docs.map(d=>({id:d.id,...d.data()})).filter(d=>d.teams&&d.rules&&d.rounds&&d.games).sort((a,b)=>a.date<b.date?1:-1);daysErr='';
+onSnapshot(collection(db,'leagueDays'),s=>{DAYS=s.docs.map(d=>({id:d.id,...d.data()})).filter(d=>d.teams&&d.rules&&d.rounds&&d.games).map(d=>({...d,teams:fixNames(d.teams)})).sort((a,b)=>a.date<b.date?1:-1);daysErr='';
   if(['days','day','admin'].includes(S.v)||(S.v==='game'&&!S.games[S.g]))draw()},
   ()=>{daysErr='League days could not be loaded.';if(S.v==='days')draw()});
 let stopDrive=null,TEAMS_=null,teamsErr='',stopTeams=null;
 onAuthStateChanged(auth,async u=>{user=u;role=null;stopTeams?.();stopTeams=TEAMS_=null;stopDrive?.();stopDrive=drive=null;token='';if(u)try{role=(await getDoc(doc(db,'admins',u.uid))).data()?.role||null}catch{role='?'}
   if(isAdmin())stopDrive=onSnapshot(doc(db,'settings','drive'),d=>{drive=d.data()||{};if(S.v==='admin'&&!S.sheet)draw()},()=>{});
-  if(isAdmin())stopTeams=onSnapshot(collection(db,'teams'),s=>{teamsErr='';TEAMS_=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));if(['admin','edit'].includes(S.v)&&!S.sheet)draw()},()=>{teamsErr='Saved teams could not be loaded. The access rules in Firebase may need the latest update.';if(S.v==='admin')draw()});
+  if(isAdmin())stopTeams=onSnapshot(collection(db,'teams'),s=>{teamsErr='';TEAMS_=Object.fromEntries(s.docs.map(d=>[d.id,{...d.data(),name:plain(d.data().name)}]));if(['admin','edit'].includes(S.v)&&!S.sheet)draw()},()=>{teamsErr='Saved teams could not be loaded. The access rules in Firebase may need the latest update.';if(S.v==='admin')draw()});
   if(['home','days','day','game','admin','team','edit'].includes(S.v))draw()});
 
 const ms=g=>{const r=replay(g);return r.phase==='over'?g.ev.at(-1).ms:(g.pa||Date.now())-g.start};
@@ -236,7 +238,7 @@ return`<main class="page">${btn('home','Back','back')}<h1>Manage league</h1>
 ${drivePanel()}
 <section class="list"><h2>Just trying things out?</h2>${btn('sample','Add a sample league day')}</section></main>`},
 team(){if(!isAdmin())return gate();const t=S.team;return`<main class="page">${btn('leave','Back','back')}<h1>${t.id?'Edit team':'New team'}</h1>
-<label for="t-name">Team name<input id="t-name" dir="auto" maxlength="60" data-in="team.name" value="${nm(t.name)}"></label>
+<label for="t-name">Team name<input id="t-name" dir="auto" maxlength="60" data-in="team.name" value="${esc(t.name)}"></label>
 <label for="t-list">Players<textarea id="t-list" dir="auto" rows="12" data-in="team.list" placeholder="7 Maya&#10;12 Noam">${esc(t.list)}</textarea></label>
 <p class="small mute">One player per line. You can also copy the name and number columns from Excel or Google Sheets and paste them here.</p>
 <div id="preview" class="list">${preview(t.list)}</div>${btn('save-team','Save team','go')}${t.id?btn('del-team','Delete team','danger'):''}</main>`},
@@ -332,12 +334,24 @@ async function getToken(){
   token=GoogleAuthProvider.credentialFromResult(await reauthenticateWithPopup(user,p))?.accessToken||'';tokenEnd=Date.now()+50*M;
   if(!token)throw{say:'Google did not give access. Try again'};return token;
 }
-async function sheets(path,body){
-  const t=await getToken(),res=await fetch('https://sheets.googleapis.com/v4/spreadsheets'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+t,...(body?{'Content-Type':'application/json'}:{})},body:body&&JSON.stringify(body)});
+async function google(url,method='GET',body){
+  const t=await getToken(),res=await fetch(url,{method,headers:{Authorization:'Bearer '+t,...(body?{'Content-Type':'application/json'}:{})},body:body&&JSON.stringify(body)});
   if(res.ok)return res.json();
-  const e=JSON.stringify(await res.json().catch(()=>({})));token='';
-  throw{say:/SERVICE_DISABLED|has not been used/.test(e)?'The Google Sheets API is not turned on for this project yet':/SCOPE_INSUFFICIENT|insufficient authentication/i.test(e)?'Google Drive access was not allowed. Try again and tick the Drive box'
-    :res.status===404?'The roster file was not found. It may be deleted, or belong to another Google account':res.status===401?'The Google connection ran out. Try again':`Google Sheets answered with an error (${res.status})`};
+  const e=JSON.stringify(await res.json().catch(()=>({}))),api=url.includes('//sheets.')?'Google Sheets API':'Google Drive API';
+  if(res.status===401)token='';const scope=/SCOPE_INSUFFICIENT|insufficient authentication/i.test(e);if(scope)token='';
+  throw{status:res.status,say:/SERVICE_DISABLED|accessNotConfigured|has not been used/.test(e)?`The ${api} is not turned on for this project yet`:scope?'Google Drive access was not allowed. Try again and tick the Drive box'
+    :res.status===404?'The file was not found. It may be deleted, or belong to another Google account':res.status===401?'The Google connection ran out. Try again':`Google answered with an error (${res.status})`};
+}
+const sheets=(path,body)=>google('https://sheets.googleapis.com/v4/spreadsheets'+path,body?'POST':'GET',body);
+const FILES='https://www.googleapis.com/drive/v3/files',remember=x=>setDoc(doc(db,'settings','drive'),x,{merge:true}).catch(()=>{throw{say:'The app could not remember this. Publish the new access rules and try again'}});
+// Finds or creates the app's folder, then moves a file into it. The file keeps its link.
+async function toFolder(file){
+  let id=drive?.folder;
+  if(id)try{if((await google(`${FILES}/${encodeURIComponent(id)}?fields=trashed`)).trashed)id=''}catch(e){if(e.status!==404)throw e;id=''}
+  if(!id){id=(await google(FILES+'?fields=id','POST',{name:'Ultimate scorekeeper',mimeType:'application/vnd.google-apps.folder'})).id;await remember({folder:id})}
+  const at=FILES+'/'+encodeURIComponent(file),old=(await google(at+'?fields=parents')).parents||[];
+  if(!old.includes(id))await google(`${at}?addParents=${encodeURIComponent(id)}&removeParents=${encodeURIComponent(old.join(','))}&fields=id`,'PATCH',{});
+  await remember({inFolder:file});
 }
 async function withDrive(what,job){
   if(busy)return;busy=what;draw();
@@ -349,7 +363,7 @@ const rosterFile=()=>({properties:{title:'Ultimate scorekeeper - rosters'},sheet
   data:[{columnMetadata:[{pixelSize:80},{pixelSize:240}],rowData:[{values:['מספר','שם מלא'].map(x=>({userEnteredValue:{stringValue:x},userEnteredFormat:{textFormat:{bold:true}}}))},
     ...t.roster.map(p=>({values:[p.n?{userEnteredValue:{numberValue:+p.n}}:{},{userEnteredValue:{stringValue:p.name}}]}))]}]}))});
 const drivePanel=()=>`<section class="list"><h2>Google Drive</h2>${busy?`<p class="mute">${busy}</p>`:drive?.rosters?`<p>Rosters come from one Google Sheets file: a tab for each team, numbers in column A and full names in column B.</p>
-<a class="linkbtn" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(drive.rosters)}">Open the roster file</a>${btn('import','Import rosters from the file','go')}${btn('new-file-ask','Start a new roster file','danger')}`
+<a class="linkbtn" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(drive.rosters)}">Open the roster file</a>${btn('import','Import rosters from the file','go')}${drive.inFolder===drive.rosters?'':btn('to-folder','Move the file into an "Ultimate scorekeeper" folder')}${btn('new-file-ask','Start a new roster file','danger')}`
 :`<p>The app can create a roster file in your Google Drive, with a tab for each saved team. You edit it in Google Sheets and import the changes here. The app can only see files it creates.</p>${btn('new-file','Create roster file in Google Drive','go')}`}</section>`;
 const ask=(q,p,b,act)=>{S.sheet={t:'ask',q,p,b,act};draw(1)};
 const online=(p,bad)=>p.catch(()=>toast(bad));
@@ -441,17 +455,19 @@ async deldayYes(id){try{const s=await getDocs(query(collection(db,'games'),where
 admin:()=>nav('admin'),
 'new-team'(){nav('team',{from:S.v==='edit'?'edit':'admin',team:{id:'',name:'',list:''}});S.clean=JSON.stringify(S.team)},
 'edit-team'(id){const t=TEAMS_[id];nav('team',{from:'admin',team:{id,name:t.name,list:t.roster.map(p=>(p.n+'\t'+p.name).trim()).join('\n')}});S.clean=JSON.stringify(S.team)},
-'save-team'(){const t=S.team,name=t.name.trim(),roster=parse(t.list);if(!name)return toast('Give the team a name');
+'save-team'(){const t=S.team,name=plain(t.name),roster=parse(t.list);if(!name)return toast('Give the team a name');
   if(Object.entries(TEAMS_||{}).some(([i,x])=>i!==t.id&&x.name.toLowerCase()===name.toLowerCase()))return toast('There is already a team with this name');
   const[id]=saveTeams([{id:t.id,name,roster}]);
   if(S.from==='edit'&&S.edit){if(!S.edit.teams.includes(id))S.edit.teams.push(id);nav('edit')}else nav('admin');toast('Team saved')},
 'new-file-ask'(){ask('Start a new roster file?','The app will use the new file from now on. The old file stays in your Google Drive.','Create new file','new-file')},
 'new-file'(){S.sheet=null;return withDrive('Creating the roster file...',async()=>{const f=await sheets('?fields=spreadsheetId',rosterFile());
-  try{await setDoc(doc(db,'settings','drive'),{rosters:f.spreadsheetId},{merge:true})}catch{throw{say:'The file was created, but the app could not remember it. Publish the new access rules and try again'}}toast('Roster file created in your Google Drive')})},
+  await remember({rosters:f.spreadsheetId});
+  try{await toFolder(f.spreadsheetId);toast('Roster file created in your "Ultimate scorekeeper" folder')}catch(e){toast('The file was created, but not moved to a folder. '+(e?.say||''))}})},
+'to-folder'(){return withDrive('Moving the roster file...',async()=>{await toFolder(drive.rosters);toast('Moved to the "Ultimate scorekeeper" folder in your Google Drive')})},
 import(){return withDrive('Reading the roster file...',async()=>{const id='/'+encodeURIComponent(drive.rosters),f=await sheets(id+'?fields=sheets.properties(title,sheetType)'),
     tabs=f.sheets.map(x=>x.properties).filter(x=>!x.sheetType||x.sheetType==='GRID').map(x=>x.title),
     v=await sheets(id+'/values:batchGet?'+tabs.map(t=>'ranges='+encodeURIComponent(`'${t.replace(/'/g,"''")}'!A1:B200`)).join('&'));
-  imp=tabs.map((t,i)=>{const name=t.trim(),roster=parse((v.valueRanges[i].values||[]).map(c=>c.map(x=>String(x).replace(/[\t\n,;]+/g,' ')).join('\t')).join('\n')),old=Object.entries(TEAMS_||{}).find(([,x])=>x.name.trim().toLowerCase()===name.toLowerCase()),
+  imp=tabs.map((t,i)=>{const name=plain(t),roster=parse((v.valueRanges[i].values||[]).map(c=>c.map(x=>String(x).replace(/[\t\n,;]+/g,' ')).join('\t')).join('\n')),old=Object.entries(TEAMS_||{}).find(([,x])=>x.name.trim().toLowerCase()===name.toLowerCase()),
     ns=roster.map(p=>p.n).filter(Boolean);return{id:old?.[0]||'',name,roster,dup:[...new Set(ns.filter((n,j)=>ns.indexOf(n)!==j))].join(', '),same:!!old&&old[1].name===name&&JSON.stringify(old[1].roster.map(p=>[p.n,p.name]))===JSON.stringify(roster.map(p=>[p.n,p.name]))}}).filter(t=>t.roster.length);
   if(!imp.length)throw{say:'There are no players in the roster file yet'};S.sheet={t:'import'}})},
 'import-yes'(){const l=imp.filter(t=>!t.same);S.sheet=null;saveTeams(l.map(({id,name,roster})=>({id,name,roster})));imp=null;draw();toast(`${l.length} team${l.length===1?'':'s'} imported`)},
