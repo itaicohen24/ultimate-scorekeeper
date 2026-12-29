@@ -2,6 +2,7 @@
 // tests cannot log in to a real account.
 const fs=require('fs'),path=require('path');
 require('./lib.cjs')(async({phone,ok,FS,shots,owner})=>{
+const season={},flat=r=>(r.values||[]).map(v=>Object.values(v.userEnteredValue||{})[0]??'');let trashed=false;
 const calls=[];let file=null,fail=null,popup='ok';
 const adm=await phone('Admin',{serviceWorkers:'block',viewport:{width:390,height:760}},async p=>{
   const real=fs.readFileSync(path.join(__dirname,'../docs/sdk-13.5.1/firebase-auth.js'),'utf8');
@@ -11,6 +12,11 @@ const adm=await phone('Admin',{serviceWorkers:'block',viewport:{width:390,height
   await p.route('https://sheets.googleapis.com/**',r=>{const q=r.request(),u=new URL(q.url());calls.push(q.method()+' '+decodeURIComponent(u.pathname+u.search)+' '+q.headers().authorization);
     if(q.method()==='OPTIONS')return r.fulfill({status:204});const cors={'access-control-allow-origin':'*'};
     if(fail)return r.fulfill({status:fail[0],headers:cors,json:fail[1]});
+    if(u.pathname.includes('season-')){const S=season[u.pathname.match(/season-\d+/)[0]];
+      if(u.pathname.endsWith(':batchUpdate')){for(const x of q.postDataJSON().requests){if(x.appendCells)S.find(t=>t.id===x.appendCells.sheetId).rows.push(...x.appendCells.rows.map(flat));if(x.deleteDimension){const g=x.deleteDimension.range;S.find(t=>t.id===g.sheetId).rows.splice(g.startIndex,g.endIndex-g.startIndex)}}return r.fulfill({headers:cors,json:{}})}
+      if(u.pathname.endsWith(':batchGet'))return r.fulfill({headers:cors,json:{valueRanges:u.searchParams.getAll('ranges').map(x=>{const[,n,a]=x.match(/^'(.*)'!(.*)$/),R=S.find(t=>t.title===n).rows;return{values:a==='1:1'?[R[0]]:R.map(v=>[v[a.charCodeAt(0)-65]??''])}})}});
+      return r.fulfill({headers:cors,json:{sheets:S.map(t=>({properties:{sheetId:t.id,title:t.title}}))}})}
+    if(q.method()==='POST'&&q.postDataJSON().properties.title.includes('season')){const k='season-'+(Object.keys(season).length+1),f=q.postDataJSON();season[k]=f.sheets.map(x=>({id:x.properties.sheetId,title:x.properties.title,rows:x.data[0].rowData.map(flat)}));return r.fulfill({headers:cors,json:{spreadsheetId:k}})}
     if(q.method()==='POST'){file=q.postDataJSON();return r.fulfill({headers:cors,json:{spreadsheetId:'file-1'}})}
     if(u.pathname.endsWith(':batchGet'))return r.fulfill({headers:cors,json:{valueRanges:u.searchParams.getAll('ranges').map(x=>{const n=x.match(/^'(.*)'!A1:B200$/)[1].replace(/''/g,"'");return{values:rows[n]}})}});
     return r.fulfill({headers:cors,json:{sheets:Object.keys(rows).map(title=>({properties:{title,sheetType:'GRID'}}))}})});
@@ -19,7 +25,7 @@ const adm=await phone('Admin',{serviceWorkers:'block',viewport:{width:390,height
     if(m==='POST'){const k='folder-'+(++made);folders[k]=q.postDataJSON();return r.fulfill({headers:cors,json:{id:k}})}
     if(m==='PATCH'){moves.push([id,u.searchParams.get('addParents'),u.searchParams.get('removeParents')]);where=u.searchParams.get('addParents');return r.fulfill({headers:cors,json:{id}})}
     if(id.startsWith('folder'))return folders[id]?r.fulfill({headers:cors,json:{trashed:false}}):r.fulfill({status:404,headers:cors,json:{}});
-    return r.fulfill({headers:cors,json:{parents:[where]}})});
+    return r.fulfill({headers:cors,json:u.searchParams.get('fields')==='trashed'?{trashed}:{parents:[where]}})});
 });
 let rows={},noDrive=true,made=0,where='root',folders={},moves=[];
 await owner(adm);await adm.c('admin');await adm.c('new-team');await adm.fill('#t-name',"TEL AVIV CHILLI'S");await adm.fill('#t-list','7 מאיה בר\n12 נועם');await adm.c('save-team');await adm.has("CHILLI'S");
@@ -40,6 +46,29 @@ await adm.c('import-yes');ok('imported',await adm.has('1 team imported')&&await 
 const pops=calls.filter(c=>c.startsWith('popup')).length;rows["TEL AVIV CHILLI'S"].push(['9','טל']);await adm.c('import');ok('second change found',await adm.has('Updated'));ok('no new login within the hour',calls.filter(c=>c.startsWith('popup')).length===pops);await adm.c('import-yes');
 await adm.waitForTimeout(300);const j=await(await fetch(`${FS}/teams`,{headers:{Authorization:'Bearer owner'}})).json();ok('no duplicate teams',j.documents.length===2);
 ok('token is never stored',await adm.evaluate(()=>!JSON.stringify({...localStorage}).includes('test-token')));
+// season sheet
+await adm.c('new-day');await adm.fill('#e-note','מפגש 2');await adm.click('.chips >> text="PHANTOMS"').catch(()=>{});await adm.click('.chips >> text="TEL AVIV CHILLI\'S"');
+for(const k of['0-0','1-0']){await adm.selectOption(`#s-${k}-a`,{label:"TEL AVIV CHILLI'S"});await adm.selectOption(`#s-${k}-b`,{label:'PHANTOMS'})}
+await adm.c('save-day');const dayId=await adm.evaluate(()=>JSON.parse(localStorage.getItem('ultimate-scorekeeper-2')).day),back=()=>adm.click('.page [data-a^="day:"], .bar [data-a^="day:"]');
+const play=async(k,n)=>{await adm.click(`[data-a$="_${k}"]`);await adm.c('recv:0');await adm.c('start');await adm.c('goal');await adm.c('p:1');await adm.c('p:0');await adm.c('turn');await adm.c('block');await adm.c('p:2');for(let i=1;i<n;i++){await adm.c('goal');await adm.c('close')}await adm.c('menu');await adm.c('sure:end');await adm.c('end')};
+await play('0-0',2);await back();await adm.c('export:'+dayId);ok('nothing to export before confirming',await adm.has('No confirmed final scores')&&!Object.keys(season).length);
+await adm.click('[data-a$="_0-0"]');await adm.c('sure:confirm');await adm.c('confirm');await back();await adm.c('export:'+dayId);ok('export reports what was left out',await adm.has('Exported 1 game. 1 without'),await adm.innerText('#toast'));
+const T=()=>Object.fromEntries(Object.values(season).at(-1).map(t=>[t.title,t.rows])),S1=T();
+ok('games row',JSON.stringify(S1.Games[1])===JSON.stringify([S1.Games[1][0],'League','מפגש 2',1,1,"TEL AVIV CHILLI'S",2,0,'PHANTOMS',0,1,0,dayId+'_0-0']),JSON.stringify(S1.Games));
+const iso=await adm.evaluate(()=>{const d=new Date();return Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(1899,11,30))/864e5)});ok('date is a real date',S1.Games[1][0]===iso,S1.Games[1][0]+' '+iso);
+ok('player rows',S1['Player stats'].length===4&&S1['Player stats'].slice(1).map(x=>x.slice(3,9).join('|')).join(' / ')==="TEL AVIV CHILLI'S|7|מאיה בר|0|1|0 / TEL AVIV CHILLI'S|12|נועם|1|0|0 / TEL AVIV CHILLI'S|9|טל|0|0|1",JSON.stringify(S1['Player stats']));
+ok('log rows in order',S1['Game log'].slice(1).map(x=>x[4]).join()==='Goal,Turnover,Goal,Game ended',JSON.stringify(S1['Game log']));ok('totals formula',S1['Season totals'][0][0].startsWith('=QUERY('));
+await play('1-0',1);await adm.c('sure:confirm');await adm.c('confirm');await back();if(shots)await adm.screenshot({path:shots+'/dr-3.png',fullPage:true});
+Object.values(season)[0].find(t=>t.id===1).title='משחקים';await adm.c('export:'+dayId);ok('second export',await adm.has('Exported 2 games.'));const S2=T();
+ok('no duplicate rows, renamed tab still found',S2['משחקים'].length===3&&S2['Player stats'].length===7&&S2['Game log'].length===8&&new Set(S2['משחקים'].map(x=>x[12])).size===3,JSON.stringify([S2['משחקים'].length,S2['Player stats'].length,S2['Game log'].length]));
+// custom game from saved teams
+await adm.c('days');await adm.c('home');await adm.c('custom');await adm.selectOption('#pick-a',{label:"TEL AVIV CHILLI'S"});await adm.selectOption('#pick-b',{label:'PHANTOMS'});ok('saved team fills the form',await adm.$eval('#f-a',x=>x.value)==="TEL AVIV CHILLI'S"&&(await adm.$eval('#f-ra',x=>x.value)).includes('מאיה בר'));if(shots)await adm.screenshot({path:shots+'/dr-4.png'});
+await adm.c('make');await adm.c('recv:1');await adm.c('start');await adm.c('goal');await adm.c('p:0');await adm.c('close');await adm.c('menu');await adm.c('sure:end');await adm.c('end');await adm.c('export-game');ok('custom game exported',await adm.has('Game exported')&&T()['משחקים'].length===4&&T()['משחקים'][3][1]==='Custom');
+await adm.waitForSelector('[data-a=export-game]:not(:disabled)');await adm.evaluate(()=>document.querySelector('#toast').textContent='');await adm.c('export-game');await adm.has('Game exported');ok('custom export does not duplicate',T()['משחקים'].length===4);
+trashed=true;await adm.waitForSelector('[data-a=export-game]:not(:disabled)');await adm.c('export-game');ok('deleted season sheet is noticed',await adm.has('Create a new season sheet?'));trashed=false;await adm.evaluate(()=>document.querySelector('#toast').textContent='');await adm.c('export-game-new');ok('new season sheet made',await adm.waitForFunction(()=>!document.querySelector('.sheet')&&document.body.innerText.includes('Game exported')).then(()=>true,()=>false)&&Object.keys(season).length===2&&T().Games.length===2);
+const w=await phone('Player');await w.c('custom');await w.waitForSelector('#pick-a');await w.selectOption('#pick-a',{label:'PHANTOMS'});ok('teams available without login',(await w.$eval('#f-ra',x=>x.value)).includes('דנה לוי'));
+await w.c('make');await w.c('recv:0');await w.c('start');await w.c('goal');await w.c('close');await w.c('menu');await w.c('sure:end');await w.c('end');ok('no export button without login',!await w.$('[data-a=export-game]')&&!!await w.$('[data-a=copy]'));
+await adm.c('home');await adm.c('admin');
 fail=[404,{}];await adm.c('import');ok('missing file explained',await adm.has('was not found'));fail=null;
 // team names damaged by the earlier version
 await fetch(`${FS}/teams?documentId=bad`,{method:'POST',headers:{Authorization:'Bearer owner','content-type':'application/json'},body:JSON.stringify({fields:{name:{stringValue:'<bdi>Flying camels</bdi>'},roster:{arrayValue:{values:[]}}}})});

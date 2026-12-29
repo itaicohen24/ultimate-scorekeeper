@@ -170,13 +170,13 @@ function watch(day){
     if((first&&!['admin','team','edit'].includes(S.v))||(S.v==='edit'&&(first||before!==JSON.stringify(Object.values(cloud).map(sig))))||(S.v==='day'&&(p0!==pending||before!==JSON.stringify(Object.values(cloud).map(sig))))||(S.v==='game'&&(was!==sig(G())||p0!==pending&&!S.sheet&&G()&&replay(G()).phase==='over')))draw();
   },()=>{watching='';toast('Could not load the games')});
 }
-onSnapshot(collection(db,'leagueDays'),s=>{DAYS=s.docs.map(d=>({id:d.id,...d.data()})).filter(d=>d.teams&&d.rules&&d.rounds&&d.games).map(d=>({...d,teams:fixNames(d.teams)})).sort((a,b)=>a.date<b.date?1:-1);daysErr='';
-  if(['days','day','admin'].includes(S.v)||(S.v==='game'&&!S.games[S.g]))draw()},
+onSnapshot(collection(db,'leagueDays'),s=>{const first=!DAYS;DAYS=s.docs.map(d=>({id:d.id,...d.data()})).filter(d=>d.teams&&d.rules&&d.rounds&&d.games).map(d=>({...d,teams:fixNames(d.teams)})).sort((a,b)=>a.date<b.date?1:-1);daysErr='';
+  if(['days','day','admin'].includes(S.v)||(first&&S.v==='custom')||(S.v==='game'&&!S.games[S.g]))draw()},
   ()=>{daysErr='League days could not be loaded.';if(S.v==='days')draw()});
 let stopDrive=null,TEAMS_=null,teamsErr='',stopTeams=null;
 onAuthStateChanged(auth,async u=>{user=u;role=null;stopTeams?.();stopTeams=TEAMS_=null;stopDrive?.();stopDrive=drive=null;token='';if(u)try{role=(await getDoc(doc(db,'admins',u.uid))).data()?.role||null}catch{role='?'}
-  if(isAdmin())stopDrive=onSnapshot(doc(db,'settings','drive'),d=>{drive=d.data()||{};if(S.v==='admin'&&!S.sheet)draw()},()=>{});
-  if(isAdmin())stopTeams=onSnapshot(collection(db,'teams'),s=>{teamsErr='';TEAMS_=Object.fromEntries(s.docs.map(d=>[d.id,{...d.data(),name:plain(d.data().name)}]));if(['admin','edit'].includes(S.v)&&!S.sheet)draw()},()=>{teamsErr='Saved teams could not be loaded. The access rules in Firebase may need the latest update.';if(S.v==='admin')draw()});
+  if(isAdmin())stopDrive=onSnapshot(doc(db,'settings','drive'),d=>{drive=d.data()||{};if(['admin','day'].includes(S.v)&&!S.sheet)draw()},()=>{});
+  if(isAdmin())stopTeams=onSnapshot(collection(db,'teams'),s=>{teamsErr='';TEAMS_=Object.fromEntries(s.docs.map(d=>[d.id,{...d.data(),name:plain(d.data().name)}]));if(['admin','edit'].includes(S.v)&&!S.sheet||S.v==='custom')draw()},()=>{teamsErr='Saved teams could not be loaded. The access rules in Firebase may need the latest update.';if(S.v==='admin')draw()});
   if(['home','days','day','game','admin','team','edit'].includes(S.v))draw()});
 
 const ms=g=>{const r=replay(g);return r.phase==='over'?g.ev.at(-1).ms:(g.pa||Date.now())-g.start};
@@ -225,7 +225,7 @@ ${gs.length?`<h2>Your games</h2><div class="list">${gs.map(g=>row(g,'open:'+g.id
 <div class="small list">${installed()?'':install?btn('install','Add to home screen','quiet'):iphone?'<p>To add this app to your home screen, tap Share in Safari, then Add to Home Screen.</p>':''}${user?`<p>Signed in as ${esc(user.email||user.displayName||'')}${role&&role!=='?'?`, league ${role==='owner'?'owner':'admin'}`:''}</p>${role==='?'?'<p>Could not check your admin access. Reload when you are online.</p>':role?'':`<p>This account is not a league admin yet. Its ID is <b style="overflow-wrap:anywhere;user-select:all">${esc(user.uid)}</b></p>`}<div class="chips">${isAdmin()?btn('admin','Manage league','quiet'):''}${btn('signout','Sign out','quiet')}</div>`:btn('signin','League admin login','quiet')}</div></div></main>`},
 days:()=>`<main class="page">${btn('home','Back','back')}<h1>League days</h1>${DAYS?DAYS.length?`<div class="list">${DAYS.map(d=>btn('day:'+d.id,`<span><b>League day - ${esc(dmy(d.date))}</b>${d.note?`<i style="display:block">${nm(d.note)}</i>`:''}<i>${d.rounds.length} rounds, ${Object.keys(d.games).length} game${Object.keys(d.games).length===1?'':'s'}</i></span>`,'row')).join('')}</div>`:'<p class="mute">No league days yet.</p>':`<p class="mute">${daysErr||'Loading league days...'}</p>`}${isAdmin()?btn('admin','Manage league'):''}</main>`,
 day(){const d=dayOf(S.day);if(!d)return`<main class="page">${btn('days','Back','back')}<p class="mute">${DAYS?'This league day was removed.':'Loading...'}</p></main>`;
-return`<main class="page">${btn('days','Back','back')}<div><h1>League day - ${esc(dmy(d.date))}</h1>${d.note?`<p class="mute">${nm(d.note)}</p>`:''}</div>${gamesReady===d.id?'':'<p class="mute">Loading scores...</p>'}${pending?'<p><b>Some scores are saved only on this phone.</b> They will be sent when it has signal. Keep the app open until this message goes away.</p>':''}${d.rounds.map((time,i)=>{const ks=Object.keys(d.games).filter(k=>+k.split('-')[0]===i).sort((a,b)=>a.split('-')[1]-b.split('-')[1]),on=ks.flatMap(k=>[d.games[k].a,d.games[k].b]),rest=d.teams.filter((_,t)=>!on.includes(t));return`<section class="list"><h2>Round ${i+1}, ${esc(time)}</h2>${ks.map(k=>{const id=d.id+'_'+k;return row({...(cloud[id]||tmpl(id)),sub:'Field '+(+k.split('-')[1]+1)},'open:'+id)}).join('')}${rest.length?`<p class="small mute">Resting: ${rest.map(t=>nm(t.name)).join(', ')}</p>`:''}</section>`}).join('')}${isAdmin()?`<div class="two">${btn('edit-day:'+d.id,'Edit league day')}${btn('delday:'+d.id,'Delete league day')}</div>`:''}</main>`},
+return`<main class="page">${btn('days','Back','back')}<div><h1>League day - ${esc(dmy(d.date))}</h1>${d.note?`<p class="mute">${nm(d.note)}</p>`:''}</div>${gamesReady===d.id?'':'<p class="mute">Loading scores...</p>'}${pending?'<p><b>Some scores are saved only on this phone.</b> They will be sent when it has signal. Keep the app open until this message goes away.</p>':''}${d.rounds.map((time,i)=>{const ks=Object.keys(d.games).filter(k=>+k.split('-')[0]===i).sort((a,b)=>a.split('-')[1]-b.split('-')[1]),on=ks.flatMap(k=>[d.games[k].a,d.games[k].b]),rest=d.teams.filter((_,t)=>!on.includes(t));return`<section class="list"><h2>Round ${i+1}, ${esc(time)}</h2>${ks.map(k=>{const id=d.id+'_'+k;return row({...(cloud[id]||tmpl(id)),sub:'Field '+(+k.split('-')[1]+1)},'open:'+id)}).join('')}${rest.length?`<p class="small mute">Resting: ${rest.map(t=>nm(t.name)).join(', ')}</p>`:''}</section>`}).join('')}${isAdmin()?`${busy?`<p class="mute">${busy}</p>`:btn('export:'+d.id,'Export to season sheet','go')+seasonLink()}<div class="two">${btn('edit-day:'+d.id,'Edit league day')}${btn('delday:'+d.id,'Delete league day')}</div>`:''}</main>`},
 setup(){const g=S.pre;return`<main class="page">${btn(g.day?'day:'+g.day:'custom','Back','back')}<div><h1>${nm(g.teams[0].name)} v ${nm(g.teams[1].name)}</h1><p class="mute">${esc(g.label)}</p></div>
 <section class="list"><h2>Who receives first?</h2><div class="two">${g.teams.map((t,i)=>btn('recv:'+i,nm(t.name),'pick',`aria-pressed="${g.recv===i}"`)).join('')}</div></section>
 ${btn('start','Start game clock','go',g.recv==null?'disabled':'')}
@@ -259,7 +259,7 @@ ${on.length?`<p class="small"><b>Games per team:</b> ${on.map(t=>`${nm(all[t].na
 <section class="list"><h2>Rules</h2><div class="two">${n('target','Game to')}${n('half','Half time at')}${n('cap','Time cap (min)')}${n('hcap','Half-time cap (min)')}${n('hlen','Half time (min)')}${n('to','Timeouts per team')}<label for="r-per">Timeouts are<select id="r-per" data-in="edit.rules.per"><option value="game"${e.rules.per==='game'?' selected':''}>per game</option><option value="half"${e.rules.per==='half'?' selected':''}>per half</option></select></label></div><p class="small mute">Use 0 to turn off half time or a cap.</p></section>
 ${btn('save-day','Save league day','go')}${e.id?btn('delday:'+e.id,'Delete league day','danger'):''}</main>`},
 custom(){const d=S.draft,f=(k,l,m='')=>`<label for="f-${k}">${l}<input id="f-${k}" dir="auto" value="${esc(d[k])}" ${m}></label>`,n=(k,l)=>f(k,l,'inputmode="numeric"'),a=(k,l)=>`<label for="f-${k}">${l}<textarea id="f-${k}" dir="auto" rows="5" placeholder="7 Maya&#10;12 Noam">${esc(d[k])}</textarea></label>`;
-return`<main class="page">${btn('home','Back','back')}<h1>New custom game</h1><div class="two">${f('a','Team 1')}${f('b','Team 2')}${a('ra','Team 1 players')}${a('rb','Team 2 players')}</div><p class="small mute">Players are optional. One per line, number first.</p>
+return`<main class="page">${btn('home','Back','back')}<h1>New custom game</h1>${known().length?`<div class="two">${['a','b'].map((x,i)=>`<label for="pick-${x}">Use a saved team<select id="pick-${x}"><option value="">Team ${i+1}...</option>${known().map(t=>`<option dir="auto"${d[x]===t.name?' selected':''}>${esc(t.name)}</option>`).join('')}</select></label>`).join('')}</div>`:''}<div class="two">${f('a','Team 1')}${f('b','Team 2')}${a('ra','Team 1 players')}${a('rb','Team 2 players')}</div><p class="small mute">Players are optional. One per line, number first.</p>
 <h2>Rules</h2><p class="small mute">Filled in with WFDF rules. Use 0 to turn off half time or a cap.</p><div class="two">${n('target','Game to')}${n('half','Half time at')}${n('cap','Time cap (min)')}${n('hcap','Half-time cap (min)')}${n('hlen','Half time (min)')}${n('to','Timeouts per team')}<label for="f-per">Timeouts are<select id="f-per"><option value="game"${d.per==='game'?' selected':''}>per game</option><option value="half"${d.per==='half'?' selected':''}>per half</option></select></label></div>${btn('make','Continue','go')}</main>`},
 game(){const g=G();if(!g)return`<main class="page">${btn(S.day?'day:'+S.day:'home','Back','back')}<p class="mute">${gamesReady===S.day?'This game was removed.':'Loading game...'}</p></main>`;
 const r=replay(g),mine=can(g);if(r.phase==='over')return V.summary();const t=g.teams,last=g.ev.at(-1),bi=blockable(g),bp=g.ev[bi]?.p;
@@ -273,7 +273,7 @@ summary(){const g=G(),r=replay(g),w=r.s[0]===r.s[1]?'Tied game':nm(g.teams[r.s[0
 return`<main class="page">${btn(g.day?'day:'+g.day:'home','Back','back')}<div><h1>${w}</h1><p class="mute">${esc(g.label)}, final after ${up(ms(g))}</p></div>
 <div class="two">${g.teams.map((x,i)=>`<div class="team ${r.s[i]>r.s[1-i]?'on':''}" style="min-height:160px"><span>${nm(x.name)}</span><strong>${r.s[i]}</strong><small>${r.turns[i]} turnover${r.turns[i]===1?"":"s"}</small></div>`).join('')}</div>
 ${g.day?`<p class="mute">${g.final?'Final score confirmed.':'Not confirmed yet.'}${pending?' Saved on this phone, waiting for signal.':''}</p>`:''}
-${g.day&&can(g)?btn('sure:confirm','Confirm final score','go'):''}<div class="two">${btn('copy','Copy stats for a spreadsheet')}${can(g)?btn('undo','Undo and keep playing'):g.final?isAdmin()?btn('take','Reopen game'):'':btn('sure:take','Take over scoring')}</div>
+${g.day&&can(g)?btn('sure:confirm','Confirm final score','go'):''}<div class="two">${btn('copy','Copy stats for a spreadsheet')}${!g.day&&isAdmin()?btn('export-game',busy||'Export to season sheet','',busy?'disabled':''):''}${can(g)?btn('undo','Undo and keep playing'):g.final?isAdmin()?btn('take','Reopen game'):'':btn('sure:take','Take over scoring')}</div>
 ${g.teams.map((x,k)=>`<section><h2>${nm(x.name)}</h2><table><thead><tr><th>Player</th><th>Goals</th><th>Assists</th><th>Blocks</th></tr></thead><tbody>${stats(g,k).map(p=>`<tr><td>${esc(p[0])} ${nm(p[1])}</td><td>${p[2]}</td><td>${p[3]}</td><td>${p[4]}</td></tr>`).join('')}</tbody></table></section>`).join('')}
 <section class="list"><h2>Game log</h2>${log(g,r)}</section>${g.day&&isAdmin()?btn('delscore','Delete this score','danger'):''}</main>`}
 };
@@ -351,20 +351,67 @@ async function toFolder(file){
   if(!id){id=(await google(FILES+'?fields=id','POST',{name:'Ultimate scorekeeper',mimeType:'application/vnd.google-apps.folder'})).id;await remember({folder:id})}
   const at=FILES+'/'+encodeURIComponent(file),old=(await google(at+'?fields=parents')).parents||[];
   if(!old.includes(id))await google(`${at}?addParents=${encodeURIComponent(id)}&removeParents=${encodeURIComponent(old.join(','))}&fields=id`,'PATCH',{});
-  await remember({inFolder:file});
 }
 async function withDrive(what,job){
   if(busy)return;busy=what;draw();
-  try{await job()}catch(e){const c=e?.code||'';if(!/popup-closed|cancelled-popup/.test(c))toast(e?.say||{'auth/user-mismatch':'Choose the same Google account you are logged in with','auth/popup-blocked':'Your browser blocked the Google window'}[c]||'Could not reach Google. Try again')}
-  busy='';if(S.v==='admin')draw();
+  try{if(!drive)throw{say:'Still loading. Try again in a moment'};await job()}catch(e){const c=e?.code||'';if(!/popup-closed|cancelled-popup/.test(c))toast(e?.say||{'auth/user-mismatch':'Choose the same Google account you are logged in with','auth/popup-blocked':'Your browser blocked the Google window'}[c]||'Could not reach Google. Try again')}
+  busy='';if(['admin','day','game'].includes(S.v))draw();
 }
 const rosterFile=()=>({properties:{title:'Ultimate scorekeeper - rosters'},sheets:(Object.values(TEAMS_||{}).length?Object.values(TEAMS_).sort((a,b)=>a.name.localeCompare(b.name)):[{name:'Team 1',roster:[]}]).map(t=>({
   properties:{title:t.name,rightToLeft:true,gridProperties:{frozenRowCount:1}},
   data:[{columnMetadata:[{pixelSize:80},{pixelSize:240}],rowData:[{values:['מספר','שם מלא'].map(x=>({userEnteredValue:{stringValue:x},userEnteredFormat:{textFormat:{bold:true}}}))},
     ...t.roster.map(p=>({values:[p.n?{userEnteredValue:{numberValue:+p.n}}:{},{userEnteredValue:{stringValue:p.name}}]}))]}]}))});
+/* ---------- season sheet ---------- */
+// Tabs are found by their fixed sheetId and columns by their header, so both can be renamed or moved around.
+const TABS=[
+  {id:1,title:'Games',cols:['Date','Type','Title','Round','Field','Team 1','Score 1','Score 2','Team 2','Turnovers 1','Turnovers 2','Minutes','Game ID']},
+  {id:2,title:'Player stats',cols:['Date','Type','Game','Team','Number','Player','Goals','Assists','Blocks','Game ID']},
+  {id:3,title:'Game log',cols:['Date','Type','Game','Clock','Event','Team','Player','Assist','Blocked by','Score 1','Score 2','Game ID']}];
+const TOTALS=`=QUERY('Player stats'!A:J,"select D, F, sum(G), sum(H), sum(G)+sum(H), sum(I) where B = 'League' group by D, F order by sum(G)+sum(H) desc label sum(G) 'Goals', sum(H) 'Assists', sum(G)+sum(H) 'Goals + assists', sum(I) 'Blocks'",1)`;
+const cell=v=>v==null||v===''?{}:v.date?{userEnteredValue:{numberValue:Math.round((Date.UTC(...v.date.split('-').map((x,i)=>i===1?x-1:+x))-Date.UTC(1899,11,30))/864e5)},userEnteredFormat:{numberFormat:{type:'DATE',pattern:'dd.mm.yyyy'}}}:{userEnteredValue:typeof v==='number'?{numberValue:v}:{stringValue:v}};
+const seasonFile=()=>{const n=new Date(),y=n.getFullYear()-(n.getMonth()<7?1:0),bold={textFormat:{bold:true}};return{properties:{title:`Ultimate scorekeeper - season ${y}-${String(y+1).slice(-2)}`,locale:'en_US'},
+  sheets:[...TABS.map(t=>({properties:{sheetId:t.id,title:t.title,gridProperties:{frozenRowCount:1}},data:[{rowData:[{values:t.cols.map(c=>({userEnteredValue:{stringValue:c},userEnteredFormat:bold}))}]}]})),
+    {properties:{sheetId:4,title:'Season totals',gridProperties:{frozenRowCount:1}},data:[{columnMetadata:[{pixelSize:180},{pixelSize:180}],rowData:[{values:[{userEnteredValue:{formulaValue:TOTALS}}]}]}]}]}};
+// One game as rows for the three tabs, each row keyed by column header.
+function gameRows(g){
+  const r=replay(g),[a,b]=g.teams.map(t=>t.name),d=dayOf(g.day),[rd,f]=g.day?g.k.split('-').map(x=>+x+1):['',''],raw=(k,p)=>p==null?'':p<0?'Not on roster':g.teams[k].roster[p]?.name||'';
+  const base={Date:{date:d?d.date:isoDay(new Date(g.start))},Type:g.day?'League':'Custom','Game ID':g.id},game=(g.day?`Round ${rd}, field ${f}: `:'')+`${iso(a)} v ${iso(b)}`,num=n=>n?+n:'';
+  return[
+    [{...base,Title:d?.note||'',Round:rd,Field:f,'Team 1':a,'Score 1':r.s[0],'Score 2':r.s[1],'Team 2':b,'Turnovers 1':r.turns[0],'Turnovers 2':r.turns[1],Minutes:Math.round(ms(g)/M)}],
+    [0,1].flatMap(k=>stats(g,k).filter(p=>p[2]+p[3]+p[4]).map(p=>({...base,Game:game,Team:g.teams[k].name,Number:num(p[0]),Player:p[1],Goals:p[2],Assists:p[3],Blocks:p[4]}))),
+    g.ev.map((e,i)=>({...base,Game:game,Clock:up(e.ms),Event:{goal:e.cal?'Callahan goal':'Goal',turn:'Turnover',to:'Timeout',poss:'Possession switched',resume:'Second half',end:'Game ended'}[e.t],Team:e.k==null?'':g.teams[e.k].name,
+      Player:e.t==='goal'?raw(e.k,e.p):'',Assist:e.t==='goal'?raw(e.k,e.a):'','Blocked by':e.t==='turn'?raw(1-e.k,e.p):'','Score 1':r.at[i][0],'Score 2':r.at[i][1]}))];
+}
+const letter=i=>(i>25?String.fromCharCode(64+Math.floor(i/26)):'')+String.fromCharCode(65+i%26);
+// Adds the new rows and removes the old rows of the same games in one step, so a failure changes nothing.
+async function exportGames(games,isOld,fresh){
+  let id=fresh?'':drive.season;
+  if(id){let gone=false;try{gone=(await google(`${FILES}/${encodeURIComponent(id)}?fields=trashed`)).trashed}catch(e){if(e.status!==404)throw e;gone=true}if(gone)throw{gone:1}}
+  else{id=(await sheets('?fields=spreadsheetId',seasonFile())).spreadsheetId;await remember({season:id});await toFolder(id).catch(()=>{})}
+  const path='/'+encodeURIComponent(id),have=(await sheets(path+'?fields=sheets.properties(sheetId,title)')).sheets.map(x=>x.properties);
+  const tabs=TABS.map(t=>{const h=have.find(x=>x.sheetId===t.id);if(!h)throw{say:`The "${t.title}" tab is missing from the season sheet`};return{...t,ref:`'${h.title.replace(/'/g,"''")}'!`}});
+  const get=async rs=>(await sheets(path+'/values:batchGet?'+rs.map(x=>'ranges='+encodeURIComponent(x)).join('&'))).valueRanges.map(v=>v.values||[]);
+  const heads=(await get(tabs.map(t=>t.ref+'1:1'))).map(v=>(v[0]||[]).map(x=>String(x).trim()));
+  heads.forEach((h,i)=>{if(!h.includes('Game ID'))throw{say:`The "Game ID" column is missing from the ${tabs[i].title} tab`}});
+  const ids=await get(tabs.map((t,i)=>{const c=letter(heads[i].indexOf('Game ID'));return`${t.ref}${c}:${c}`})),rows=games.map(gameRows),requests=[];
+  tabs.forEach((t,i)=>{
+    const add=rows.flatMap(x=>x[i]),old=ids[i].map((v,n)=>n&&v[0]&&isOld(String(v[0]))?n:0).filter(Boolean).reverse();
+    requests.push({appendDimension:{sheetId:t.id,dimension:'ROWS',length:old.length+1}});
+    if(add.length)requests.push({appendCells:{sheetId:t.id,rows:add.map(o=>({values:heads[i].map(h=>cell(o[h]))})),fields:'userEnteredValue,userEnteredFormat.numberFormat'}});
+    for(let n=0;n<old.length;){let m=n;while(old[m+1]===old[m]-1)m++;requests.push({deleteDimension:{range:{sheetId:t.id,dimension:'ROWS',startIndex:old[m],endIndex:old[n]+1}}});n=m+1}
+  });
+  await sheets(path+':batchUpdate',{requests});
+}
+const runExport=(games,isOld,done,again,fresh)=>withDrive('Exporting...',async()=>{try{await exportGames(games,isOld,fresh)}catch(e){if(!e?.gone)throw e;
+  return ask('Create a new season sheet?','The current one was not found. It may be deleted, or belong to another Google account.','Create new sheet',again)}toast(done)});
+const seasonLink=()=>drive?.season?`<a class="linkbtn" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(drive.season)}">Open the season sheet</a>`:'';
+// Saved teams for custom games. Without a login they come from the league days, which everyone can read.
+const known=()=>{const m=new Map();for(const t of TEAMS_?Object.values(TEAMS_):(DAYS||[]).flatMap(d=>d.teams))if(!m.has(t.name))m.set(t.name,t);return[...m.values()].sort((a,b)=>a.name.localeCompare(b.name))};
+
 const drivePanel=()=>`<section class="list"><h2>Google Drive</h2>${busy?`<p class="mute">${busy}</p>`:drive?.rosters?`<p>Rosters come from one Google Sheets file: a tab for each team, numbers in column A and full names in column B.</p>
 <a class="linkbtn" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(drive.rosters)}">Open the roster file</a>${btn('import','Import rosters from the file','go')}${drive.inFolder===drive.rosters?'':btn('to-folder','Move the file into an "Ultimate scorekeeper" folder')}${btn('new-file-ask','Start a new roster file','danger')}`
-:`<p>The app can create a roster file in your Google Drive, with a tab for each saved team. You edit it in Google Sheets and import the changes here. The app can only see files it creates.</p>${btn('new-file','Create roster file in Google Drive','go')}`}</section>`;
+:`<p>The app can create a roster file in your Google Drive, with a tab for each saved team. You edit it in Google Sheets and import the changes here. The app can only see files it creates.</p>${btn('new-file','Create roster file in Google Drive','go')}`}
+${drive?.season&&!busy?`<p>League days and custom games are exported to the season sheet.</p>${seasonLink()}${btn('new-season-ask','Start a new season sheet','danger')}`:''}</section>`;
 const ask=(q,p,b,act)=>{S.sheet={t:'ask',q,p,b,act};draw(1)};
 const online=(p,bad)=>p.catch(()=>toast(bad));
 
@@ -459,11 +506,19 @@ admin:()=>nav('admin'),
   if(Object.entries(TEAMS_||{}).some(([i,x])=>i!==t.id&&x.name.toLowerCase()===name.toLowerCase()))return toast('There is already a team with this name');
   const[id]=saveTeams([{id:t.id,name,roster}]);
   if(S.from==='edit'&&S.edit){if(!S.edit.teams.includes(id))S.edit.teams.push(id);nav('edit')}else nav('admin');toast('Team saved')},
+export(id,fresh){const d=dayOf(id);if(gamesReady!==id)return toast('Still loading the scores');const all=Object.keys(d.games).map(k=>cloud[id+'_'+k]).filter(Boolean),done=all.filter(g=>g.final),left=Object.keys(d.games).length-done.length;
+  if(!done.length)return toast('No confirmed final scores to export yet');
+  return runExport(done,x=>x.startsWith(id+'_'),`Exported ${done.length} game${done.length===1?'':'s'}.${left?` ${left} without a confirmed score left out.`:''}`,'export-new:'+id,fresh===true)},
+'export-new'(id){S.sheet=null;return A.export(id,true)},
+'export-game'(_,fresh){const g=G();return runExport([g],x=>x===g.id,'Game exported','export-game-new',fresh===true)},
+'export-game-new'(){S.sheet=null;return A['export-game']('',true)},
+'new-season-ask'(){ask('Start a new season sheet?','The next export creates a new file. The current one stays in your Google Drive, and you can export old league days again into the new one.','Start new season','new-season')},
+async 'new-season'(){S.sheet=null;try{await remember({season:''});toast('The next export creates a new season sheet')}catch(e){toast(e.say)}draw()},
 'new-file-ask'(){ask('Start a new roster file?','The app will use the new file from now on. The old file stays in your Google Drive.','Create new file','new-file')},
 'new-file'(){S.sheet=null;return withDrive('Creating the roster file...',async()=>{const f=await sheets('?fields=spreadsheetId',rosterFile());
   await remember({rosters:f.spreadsheetId});
-  try{await toFolder(f.spreadsheetId);toast('Roster file created in your "Ultimate scorekeeper" folder')}catch(e){toast('The file was created, but not moved to a folder. '+(e?.say||''))}})},
-'to-folder'(){return withDrive('Moving the roster file...',async()=>{await toFolder(drive.rosters);toast('Moved to the "Ultimate scorekeeper" folder in your Google Drive')})},
+  try{await toFolder(f.spreadsheetId);await remember({inFolder:f.spreadsheetId});toast('Roster file created in your "Ultimate scorekeeper" folder')}catch(e){toast('The file was created, but not moved to a folder. '+(e?.say||''))}})},
+'to-folder'(){return withDrive('Moving the roster file...',async()=>{await toFolder(drive.rosters);await remember({inFolder:drive.rosters});toast('Moved to the "Ultimate scorekeeper" folder in your Google Drive')})},
 import(){return withDrive('Reading the roster file...',async()=>{const id='/'+encodeURIComponent(drive.rosters),f=await sheets(id+'?fields=sheets.properties(title,sheetType)'),
     tabs=f.sheets.map(x=>x.properties).filter(x=>!x.sheetType||x.sheetType==='GRID').map(x=>x.title),
     v=await sheets(id+'/values:batchGet?'+tabs.map(t=>'ranges='+encodeURIComponent(`'${t.replace(/'/g,"''")}'!A1:B200`)).join('&'));
@@ -529,7 +584,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&
   if(g&&(w||a==='edit')&&a!=='take'&&!can(g))return draw();A[a](x);if(g&&g.day&&w)commit(g)}else if(e.target.className==='shade')A.close()});
 document.addEventListener('keydown',e=>{if(!S.sheet)return;if(e.key==='Escape')A.close();
   if(e.key==='Tab'){const f=[...document.querySelectorAll('.sheet button:not(:disabled)')],i=f.indexOf(document.activeElement);if(e.shiftKey?i<=0:i===f.length-1){e.preventDefault();f.at(e.shiftKey?-1:0).focus()}}});
-document.addEventListener('input',e=>{const p=e.target.dataset.in;
+document.addEventListener('input',e=>{const w=e.target.id.match(/^pick-([ab])$/)?.[1];
+  if(w){const t=known().find(t=>t.name===e.target.value);S.draft[w]=t?t.name:'';S.draft['r'+w]=t?t.roster.map(p=>(p.n+'\t'+p.name).trim()).join('\n'):'';return draw()}
+  const p=e.target.dataset.in;
   if(p){const path=p.split('.'),last=path.pop();let o=S;for(const x of path)o=o[x]??={};o[last]=e.target.value;if('re'in e.target.dataset)draw();else save();if(p==='team.list')$('#preview').innerHTML=preview(e.target.value);return}
   if(e.target.id.startsWith('f-')){S.draft[e.target.id.slice(2)]=e.target.value;save()}});
 try{const d=JSON.parse(localStorage.getItem(KEY));if(d?.games)S=d}catch{}
