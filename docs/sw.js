@@ -2,8 +2,8 @@
 // updates arrive by themselves; the saved copy is used when there is no signal.
 // Fonts, icons and the SDK never change under the same name, so they come from
 // the saved copy first. Give a changed file a new name or folder.
-const CACHE='scorekeeper-1',SDK='sdk-13.5.1/';
-const FILES=['./','manifest.webmanifest',...['app','auth','firestore'].map(m=>SDK+`firebase-${m}.js`),...[500,600,700].map(w=>`fonts/barlow-latin-${w}-normal.woff2`),'fonts/big-shoulders-display-latin-800-normal.woff2','icons/192.png'];
+const CACHE='scorekeeper-2',SDK='sdk-13.5.1/';
+const FILES=['./','manifest.webmanifest',...['app','auth','firestore'].map(m=>SDK+`firebase-${m}.js`),...[500,600,700].map(w=>`fonts/barlow-latin-${w}-normal.woff2`),'fonts/big-shoulders-display-latin-800-normal.woff2','fonts/heebo-hebrew-wght-normal.woff2','icons/192.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('scorekeeper-')&&x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
