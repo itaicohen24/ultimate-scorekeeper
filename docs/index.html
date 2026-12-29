@@ -46,7 +46,6 @@ label{display:grid;gap:5px;font-weight:600}input,textarea,select{width:100%;min-
 .field{display:grid;gap:8px;grid-template:"g g g" 1.35fr "t t t" 1fr "o b u" auto/minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
 .field .goal,.field .turn{font:800 clamp(38px,8vh,64px)/1 var(--num);border-radius:20px}.goal span,.turn span{display:block;font:600 17px/1.3 Barlow,Heebo,sans-serif}
 .goal{grid-area:g;background:var(--cone);color:#10132b}.turn{grid-area:t;background:var(--ink);color:var(--bg)}.side button{line-height:1.2;padding:8px 4px}.side .small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.side .add{box-shadow:inset 0 0 0 3px var(--cone)}
-.btns{display:grid;gap:10px;grid-template-columns:1fr 1fr}.btns [data-a=cal]{grid-column:1/3;order:1}.btns button:only-child{grid-column:1/3}
 @media(max-height:560px) and (orientation:portrait){.field .goal,.field .turn{font-size:32px;padding:4px}}
 #clock{font:800 46px/1 var(--num);font-variant-numeric:tabular-nums}
 #status{min-height:46px;display:grid;place-items:center;text-align:center;padding:8px 12px;border-radius:12px;background:var(--soft);font-weight:600;line-height:1.2}
@@ -82,8 +81,8 @@ table{width:100%;border-collapse:collapse}th,td{padding:7px 4px;text-align:right
 .side{display:grid;gap:8px;align-content:center;grid-auto-rows:minmax(44px,72px)}.side button{padding:2px 4px;min-height:0}
 .field.half{grid-template-columns:minmax(0,1fr) 100px}.break{grid-area:auto;grid-template-columns:1fr 1fr;align-items:center;gap:4px 24px}.break h2{align-self:end}#count{grid-area:2/1}.break p{grid-area:1/2;align-self:end}.break button{grid-area:2/2}
 .sheet{max-width:1000px;max-height:97%;padding:12px 16px;gap:10px}.players button{min-height:56px}
-.btns{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}.btns [data-a=cal],.btns button:only-child{grid-column:auto;order:0}}
-.sheet{padding-bottom:12px}.players+.btns,.players+.two{position:sticky;bottom:-12px;background:var(--bg);padding-block:8px 12px;margin-bottom:-12px}.players+button{position:sticky;bottom:0;box-shadow:0 0 0 12px var(--bg)}
+}
+.sheet{padding-bottom:12px}.players+.two{position:sticky;bottom:-12px;background:var(--bg);padding-block:8px 12px;margin-bottom:-12px}.players+button{position:sticky;bottom:0;box-shadow:0 0 0 12px var(--bg)}
 .linkbtn{display:grid;place-items:center;min-height:48px;padding:10px 16px;border-radius:12px;background:var(--soft);color:inherit;font-weight:700;text-align:center;text-decoration:none}.linkbtn.quiet{background:#17652b;color:#fff}
 .head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}.head h2{flex:1}.mini{min-height:44px;padding:6px 12px;font-size:15px}
 .rowx{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
@@ -143,7 +142,7 @@ const tmpl=id=>{const[day,k]=id.split('_'),d=dayOf(day),m=d.games[k];return{id,d
 function clean(id,d){
   const pl=(k,p)=>Number.isInteger(p)&&p>=-1&&p<d.teams[k].roster.length?p:null;
   const ev=d.ev.filter(e=>e&&['goal','turn','to','poss','resume','end'].includes(e.t)&&Number.isFinite(e.ms)&&(!['goal','turn','to'].includes(e.t)||e.k===0||e.k===1))
-    .map(e=>{const o={t:e.t,ms:e.ms};if('k'in e)o.k=e.k;if(e.t==='goal'){o.p=pl(e.k,e.p);o.a=pl(e.k,e.a);if(e.cal)o.cal=1}if(e.t==='turn')o.p=pl(1-e.k,e.p);return o});
+    .map(e=>{const o={t:e.t,ms:e.ms};if('k'in e)o.k=e.k;if(e.t==='goal'){o.p=pl(e.k,e.p);o.a=pl(e.k,e.a);if(e.cal)o.cal=Math.min(3,Math.max(1,Math.trunc(e.cal)||1))}if(e.t==='turn')o.p=pl(1-e.k,e.p);return o});
   const num=k=>Number.isFinite(d.rules[k])&&d.rules[k]>=0?d.rules[k]:WFDF[k];
   const teams=[0,1].map(i=>({...d.teams[i],name:plain(d.teams[i].name),roster:d.teams[i].roster.map(p=>({n:String(p.n),name:String(p.name)}))}));
   const rules={...Object.fromEntries(['target','half','cap','hcap','hlen','to','tlen'].map(k=>[k,num(k)])),per:d.rules.per==='half'?'half':'game'};
@@ -247,7 +246,7 @@ home(){const gs=Object.values(S.games).sort((a,b)=>b.start-a.start);return`<main
 <div class="page"><h1>Ultimate scorekeeper</h1>
 <div class="list">${btn('days','League day<span>Games, rosters and rules already set up</span>','big go')}${btn('custom','New custom game<span>Your own teams and rules</span>','big')}</div>
 ${gs.length?`<h2>Your games</h2><div class="list">${gs.map(g=>row(g,'open:'+g.id)).join('')}</div>`:''}
-<div class="small list"><a class="linkbtn quiet" href="guide.html">How to keep score</a>${installed()?'':install?btn('install','Add to home screen','quiet'):iphone?'<p>To add this app to your home screen, tap Share in Safari, then Add to Home Screen.</p>':''}${user?`<p>Signed in as ${esc(user.email||user.displayName||'')}${role&&role!=='?'?`, league ${role==='owner'?'owner':'admin'}`:''}</p>${role==='?'?'<p>Checking your access. This needs a connection.</p>':role?'':asked?'<p>Your request was sent. The league owner needs to approve it.</p>':'<p>This account is not a league admin. If you ask, the league owner will see your name and email.</p>'}<div class="chips">${isAdmin()?btn('admin','Manage league'+(REQS?.length?` (${REQS.length} new)`:''),'quiet'):role===null?asked?btn('unask','Cancel request','quiet'):btn('ask-admin','Ask to be a league admin','quiet'):''}${btn('signout','Sign out','quiet')}</div>`:btn('signin','League admin login','quiet')}</div></div></main>`},
+<div class="small list"><a class="linkbtn quiet" href="guide.html">User guide</a>${installed()?'':install?btn('install','Add to home screen','quiet'):iphone?'<p>To add this app to your home screen, tap Share in Safari, then Add to Home Screen.</p>':''}${user?`<p>Signed in as ${esc(user.email||user.displayName||'')}${role&&role!=='?'?`, league ${role==='owner'?'owner':'admin'}`:''}</p>${role==='?'?'<p>Checking your access. This needs a connection.</p>':role?'':asked?'<p>Your request was sent. The league owner needs to approve it.</p>':'<p>This account is not a league admin. If you ask, the league owner will see your name and email.</p>'}<div class="chips">${isAdmin()?btn('admin','Manage league'+(REQS?.length?` (${REQS.length} new)`:''),'quiet'):role===null?asked?btn('unask','Cancel request','quiet'):btn('ask-admin','Ask to be a league admin','quiet'):''}${btn('signout','Sign out','quiet')}</div>`:btn('signin','League admin login','quiet')}</div></div></main>`},
 days:()=>`<main class="page">${btn('home','Back','back')}<h1>League days</h1>${DAYS?DAYS.length?`<div class="list">${DAYS.map(d=>btn('day:'+d.id,`<span><b>League day - ${esc(dmy(d.date))}</b>${d.note?`<i style="display:block">${nm(d.note)}</i>`:''}<i>${d.rounds.length} rounds, ${Object.keys(d.games).length} game${Object.keys(d.games).length===1?'':'s'}</i></span>`,'row')).join('')}</div>`:'<p class="mute">No league days yet.</p>':`<p class="mute">${daysErr||'Loading league days...'}</p>`}${isAdmin()?btn('admin','Manage league'):''}</main>`,
 day(){const d=dayOf(S.day);if(!d)return`<main class="page">${btn('days','Back','back')}<p class="mute">${DAYS?'This league day was removed.':'Loading...'}</p></main>`;
 return`<main class="page">${btn('days','Back','back')}<div><h1>League day - ${esc(dmy(d.date))}</h1>${d.note?`<p class="mute">${nm(d.note)}</p>`:''}</div>${gamesReady===d.id?'':'<p class="mute">Loading scores...</p>'}${pending?'<p><b>Some scores are saved only on this phone.</b> They will be sent when it has signal. Keep the app open until this message goes away.</p>':''}${d.rounds.map((time,i)=>{const ks=Object.keys(d.games).filter(k=>+k.split('-')[0]===i).sort((a,b)=>a.split('-')[1]-b.split('-')[1]),on=ks.flatMap(k=>[d.games[k].a,d.games[k].b]),rest=d.teams.filter((_,t)=>!on.includes(t));return`<section class="list"><h2>Round ${i+1}, ${esc(time)}</h2>${ks.map(k=>{const id=d.id+'_'+k;return row({...(cloud[id]||tmpl(id)),sub:'Field '+(+k.split('-')[1]+1)},'open:'+id)}).join('')}${rest.length?`<p class="small mute">Resting: ${rest.map(t=>nm(t.name)).join(', ')}</p>`:''}</section>`}).join('')}${isAdmin()?`${!isOwner()?'':busy?`<p class="mute">${busy}</p>`:btn('export:'+d.id,'Export to season sheet','go')+seasonLink()}<div class="two">${btn('edit-day:'+d.id,'Edit league day')}${btn('delday:'+d.id,'Delete league day')}</div>`:''}</main>`},
@@ -257,7 +256,7 @@ ${btn('start','Start game clock','go',g.recv==null?'disabled':'')}
 <section class="list"><h2>Rules</h2>${rules(g.rules)}</section>
 <section><h2>Rosters</h2><div class="two" style="margin-top:8px">${g.teams.map(t=>`<div><h3>${nm(t.name)}</h3>${t.roster.length?`<ul class="roster">${t.roster.map(p=>`<li><b>${esc(p.n)}</b>${nm(p.name)}</li>`).join('')}</ul>`:'<p class="mute small">No players added</p>'}</div>`).join('')}</div></section></main>`},
 admin(){if(!isAdmin())return gate();const ts=Object.entries(TEAMS_||{}).sort((a,b)=>a[1].name.localeCompare(b[1].name));
-return`<main class="page">${btn('home','Back','back')}<h1>Manage league</h1><p><a href="guide-admin.html" style="color:inherit;font-weight:700">Guide for league admins</a></p>
+return`<main class="page">${btn('home','Back','back')}<h1>Manage league</h1><p><a href="guide-admin.html" style="color:inherit;font-weight:700">Admin guide</a></p>
 <section class="list"><h2>League days</h2>${btn('new-day','New league day','go')}${(DAYS||[]).map(d=>'<div class="rowx">'+btn('edit-day:'+d.id,`<span><b>League day - ${esc(dmy(d.date))}</b><i>${d.teams.length} teams, ${Object.keys(d.games).length} game${Object.keys(d.games).length===1?'':'s'}</i></span><i>Edit</i>`,'row')+btn('delday:'+d.id,'Delete','',`aria-label="Delete league day ${esc(dmy(d.date))}"`)+'</div>').join('')}</section>
 <section class="list"><h2>Teams</h2>${teamsErr?`<p class="warn-note">${teamsErr}</p>`:''}${btn('new-team','Add a team','go')}${TEAMS_?ts.map(([id,t])=>btn('edit-team:'+id,`<span><b>${nm(t.name)}</b><i>${t.roster.length} players</i></span><i>Edit</i>`,'row')).join('')||'<p class="mute">No teams saved yet.</p>':teamsErr?'':'<p class="mute">Loading teams...</p>'}</section>
 ${isOwner()?drivePanel()+`<section class="list"><h2>Admins</h2>${btn('admins',`<span><b>Manage admins</b><i>${REQS?.length?`${REQS.length} new request${REQS.length===1?'':'s'}`:'Add or remove people'}</i></span><i>Open</i>`,'row')}</section>`:''}
@@ -502,10 +501,11 @@ if(!g)return'';if(!can(g)&&!['menu','sure'].includes(s.t)||s.i!=null&&!g.ev[s.i]
 const grid=(k,cur,skip)=>`<div class="players ${g.teams[k].roster.length>12?'many':''}">${g.teams[k].roster.map((p,i)=>i===skip?'':btn('p:'+i,`<b>${esc(p.n)}</b>${nm(p.name)}`,'',`aria-pressed="${cur===i}"`)).join('')}${btn('p:-1','Not on roster','',`aria-pressed="${cur===-1}"`)}</div>`;
 let h='';
 if(s.t==='goal')h=s.step==='a'?`<h2 tabindex="-1">Who threw the assist?</h2><p class="mute">${esc(who(g,e.k,e.p)||g.teams[e.k].name)} scored</p>${grid(e.k,e.a,e.p>=0?e.p:null)}${btn('close','No assist recorded','tag')}`
-:`<h2 tabindex="-1">Who scored for ${nm(g.teams[e.k].name)}?</h2>${grid(e.k,e.p)}<div class="two">${btn('close','Skip','tag')}${s.fresh&&isLast?btn('undo','Undo goal'):btn('clear','Clear names')}</div>`;
-if(s.t==='turn'){const k=1-e.k;h=`<h2 tabindex="-1">Who made the block?</h2><p class="mute">${nm(g.teams[k].name)}</p>${grid(k,e.p)}<div class="btns">${e.p!=null?btn('clear','Remove block'):btn('close','Cancel','tag')}${isLast?btn('cal',s.cal?'Callahan is on: tap the player who caught it':'Caught in the end zone (Callahan goal)','pick',`aria-pressed="${!!s.cal}"`):''}</div>`}
+:`<h2 tabindex="-1">${e.cal?'Who caught the Callahan':'Who scored'} for ${nm(g.teams[e.k].name)}?</h2>${grid(e.k,e.p)}<div class="two">${btn('close','Skip','tag')}${s.fresh&&isLast?btn('undo','Undo goal'):btn('clear','Clear names')}</div>`;
+if(s.t==='turn'){const k=1-e.k;h=`<h2 tabindex="-1">Who made the block?</h2><p class="mute">${nm(g.teams[k].name)}</p>${grid(k,e.p)}${e.p!=null?btn('clear','Remove block'):btn('close','Cancel','tag')}`}
+if(s.t==='cal')h=`<h2 tabindex="-1">Callahan: which team caught the disc?</h2><p class="mute">The defending team caught it in the end zone they attack, so they score.</p><div class="two">${g.teams.map((t,i)=>btn('cal-team:'+i,nm(t.name))).join('')}</div>${btn('close','Cancel','tag')}`;
 if(s.t==='to')h=`<h2 tabindex="-1">Who called the timeout?</h2><div class="two">${g.teams.map((t,i)=>btn('to:'+i,`${nm(t.name)}<br><span class="small">${r.to[i]} left</span>`,'',r.to[i]>0?'':'disabled')).join('')}</div>${btn('close','Cancel')}`;
-if(s.t==='menu')h=`<h2 tabindex="-1">Game options</h2>${can(g)?`<div class="two">${btn('pause',g.pa?'Resume clock':'Pause clock')}${btn('poss','Switch possession','',r.phase==='play'?'':'disabled')}${btn('sure:end','End game')}${btn('sure:del',g.day?'Restart game':'Discard game')}</div>`:''}<h2>Game log</h2>${can(g)?'<p class="small mute">Tap a goal or turnover to fix the names.</p>':''}${log(g,r)}${g.day&&isAdmin()?btn('delscore','Delete this score'):''}${btn('close','Close','tag')}`;
+if(s.t==='menu')h=`<h2 tabindex="-1">Game options</h2>${can(g)?`${btn('callahan','Callahan goal','',r.phase==='play'?'':'disabled')}<div class="two">${btn('pause',g.pa?'Resume clock':'Pause clock')}${btn('poss','Switch possession','',r.phase==='play'?'':'disabled')}${btn('sure:end','End game')}${btn('sure:del',g.day?'Restart game':'Discard game')}</div>`:''}<h2>Game log</h2>${can(g)?'<p class="small mute">Tap a goal or turnover to fix the names.</p>':''}${log(g,r)}${g.day&&isAdmin()?btn('delscore','Delete this score'):''}${btn('close','Close','tag')}`;
 if(s.t==='sure'){const[q,p,b]={end:['End the game now?',`The final score will be ${r.s.join(' - ')}. You can still undo it.`,'End game'],
 del:g.day?['Restart this game?','You go back to the setup screen. The current score is replaced when you start the clock again.','Restart game']:['Discard this game?','Its score and stats will be deleted. This cannot be undone.','Discard game'],
 take:['Take over scoring?','Scoring moves to this phone, and the other phone can only watch. Goals it recorded without signal may be lost.','Take over'],
@@ -664,14 +664,20 @@ turn(){const g=G(),e=g.ev.at(-1);if(e?.t==='turn'&&ms(g)-e.ms<700)return; // an 
   push({t:'turn',k:replay(g).poss});try{navigator.vibrate?.(30)}catch{}draw()},
 block(){const i=blockable(G());if(i>=0){S.sheet={t:'turn',i};draw(1)}},
 edit(i){S.sheet={t:G().ev[i].t,i:+i};draw(1)},
-cal(){S.sheet.cal=!S.sheet.cal;draw()},
+// A Callahan is a turnover and a goal in one play. The team is asked for, because Turnover may have been tapped already.
+// `cal` is how many events this added, so undo removes exactly those and keeps a turnover that was tapped before.
+callahan(){S.sheet={t:'cal'};draw(1)},
+'cal-team'(k){k=+k;const g=G(),r=replay(g),n=g.ev.length;S.sheet=null;if(r.phase!=='play')return draw();
+  if(r.poss!==k)push({t:'turn',k:1-k});
+  else if(g.ev.at(-1)?.t!=='turn'){push({t:'poss'});push({t:'turn',k:1-k})}
+  const p=g.ev.at(-1).p??null,i=push({t:'goal',k,p,cal:1});g.ev[i].cal=g.ev.length-n;if(p==null)S.sheet={t:'goal',i,fresh:1};draw(1)},
 p(p){p=+p;const s=S.sheet,g=G(),e=g.ev[s.i];
   if(s.t==='goal'){if(s.step==='a'){e.a=p;S.sheet=null}else{e.p=p;if(e.a===p&&p>=0)e.a=null;if(e.cal){g.ev[s.i-1].p=p;S.sheet=null}else s.step='a'}}
-  else{e.p=p;if(s.cal)g.ev.push({t:'goal',k:1-e.k,p,cal:1,ms:e.ms});else if(g.ev[s.i+1]?.cal)g.ev[s.i+1].p=p;S.sheet=null}
+  else{e.p=p;if(g.ev[s.i+1]?.cal)g.ev[s.i+1].p=p;S.sheet=null}
   draw(!!S.sheet)},
 clear(){const g=G(),i=S.sheet.i,e=g.ev[i];e.p=e.a=null;if(e.cal)g.ev[i-1].p=null;if(g.ev[i+1]?.cal)g.ev[i+1].p=null;S.sheet=null;draw()},
 to(k){if(k==null)S.sheet={t:'to'};else{push({t:'to',k:+k});S.sheet=null}draw()},
-undo(){const g=G(),e=g.ev.pop();if(!e)return;if(e.cal)g.ev.pop();S.sheet=null;draw();toast({goal:'Goal removed',turn:'Turnover removed',to:'Timeout removed',poss:'Possession switched back',resume:'Back to half time',end:'Game reopened'}[e.t])},
+undo(){const g=G(),e=g.ev.pop();if(!e)return;for(let n=1;n<e.cal;n++)g.ev.pop();S.sheet=null;draw();toast({goal:'Goal removed',turn:'Turnover removed',to:'Timeout removed',poss:'Possession switched back',resume:'Back to half time',end:'Game reopened'}[e.t])},
 resume(){push({t:'resume'});draw()},
 menu(){S.sheet={t:'menu'};draw(1)},close(){S.sheet=null;draw()},
 pause(){const g=G();if(g.pa){g.start+=Date.now()-g.pa;g.pa=0}else g.pa=Date.now();S.sheet=null;draw()},
@@ -684,7 +690,7 @@ async file(){const g=G(),f=new File(excel(gameTabs(g)),gameTitle(g).replace(/[\\
   if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]}))try{return await navigator.share({files:[f]})}catch(e){if(e.name==='AbortError')return}
   const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);toast('Stats file saved to your downloads')}
 };
-const WRITES=['goal','turn','p','clear','to','undo','resume','pause','poss','end','take','confirm'];
+const WRITES=['goal','cal-team','turn','p','clear','to','undo','resume','pause','poss','end','take','confirm'];
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled){const[a,x]=b.dataset.a.split(/:(.*)/s),g=S.v==='game'&&G(),w=WRITES.includes(a)&&!(a==='to'&&x==null);
   if(g&&(w||a==='edit')&&a!=='take'&&!can(g))return draw();A[a](x);if(g&&g.day&&w)commit(g)}else if(e.target.className==='shade')A.close()});
 document.addEventListener('keydown',e=>{if(!S.sheet)return;if(e.key==='Escape')A.close();
