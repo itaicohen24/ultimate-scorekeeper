@@ -23,6 +23,12 @@ service cloud.firestore {
       allow read, write: if admin();
     }
 
+    // Rule presets that anyone can load, such as for a custom game.
+    match /presets/{id} {
+      allow read: if true;
+      allow write: if admin();
+    }
+
     // Which Google Sheets files the league uses. Holds file IDs, never passwords or tokens.
     match /settings/{id} {
       allow read, write: if admin();
